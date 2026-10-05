@@ -1,0 +1,11 @@
+{
+  "name": "thermalgen",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "instalar": "npm install --prefix backend && npm install --prefix frontend",
+    "dev": "node dev.js",
+    "build": "npm run build --prefix frontend",
+    "start": "npm run build && npm start --prefix backend"
+  }
+}

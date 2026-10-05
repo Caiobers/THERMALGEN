@@ -1,0 +1,47 @@
+// Lê a Ficha de Ensaio (Excel) e transforma TODAS as células preenchidas
+// numa lista simples. O mapeamento (mapping.js) escolhe depois o que usar.
+const ExcelJS = require('exceljs');
+
+function valorSimples(v) {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) return v.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
+  if (typeof v === 'object') {
+    if (Array.isArray(v.richText)) return v.richText.map((t) => t.text).join('').trim();
+    if ('result' in v) return valorSimples(v.result); // célula com fórmula
+    if ('text' in v) return String(v.text).trim(); // hyperlink
+    if ('error' in v) return '';
+    return '';
+  }
+  return typeof v === 'string' ? v.trim() : v;
+}
+
+async function lerFicha(caminho) {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(caminho);
+
+  const abas = [];
+  const grade = []; // { aba, endereco, linha, coluna, valor }
+
+  wb.eachSheet((ws) => {
+    abas.push(ws.name);
+    ws.eachRow({ includeEmpty: false }, (row) => {
+      row.eachCell({ includeEmpty: false }, (cell) => {
+        const valor = valorSimples(cell.value);
+        if (valor === '' || valor === null) return;
+        grade.push({
+          aba: ws.name,
+          endereco: cell.address,
+          linha: Number(cell.row),
+          coluna: Number(cell.col),
+          valor,
+          // Se for data, guarda também o valor numérico (para achar a primeira e a última).
+          ...(cell.value instanceof Date ? { data: cell.value.getTime() } : {}),
+        });
+      });
+    });
+  });
+
+  return { abas, grade };
+}
+
+module.exports = { lerFicha };

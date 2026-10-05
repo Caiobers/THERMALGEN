@@ -1,0 +1,187 @@
+// Servidor do ThermalGen. Rode com:  npm run dev  (na pasta raiz do projeto)
+const express = require('express');
+const cors = require('cors');
+const multer = require('multer');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const cfg = require('./src/config');
+const { pastaDoJob, lerMeta, salvarMeta, processarJob, resumoArquivos } = require('./src/jobs');
+const { camposManuais } = require('./src/mapping');
+const { gerarRelatorio, listarTagsDoTemplate, anexarAnexoA } = require('./src/gerador');
+
+fs.mkdirSync(cfg.PASTA_UPLOADS, { recursive: true });
+fs.mkdirSync(cfg.PASTA_SAIDA, { recursive: true });
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+// ---------- Upload (multer) ----------
+const EXTENSOES = { estudos: '.pdf', ficha: '.xlsx', anexoA: '.docx' };
+
+// O navegador manda nomes acentuados em latin1; aqui corrigimos para UTF-8.
+const nomeReal = (nome) => Buffer.from(nome, 'latin1').toString('utf8');
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, pastaDoJob(req.jobId)),
+  filename: (req, file, cb) => {
+    req.contador = (req.contador || 0) + 1;
+    cb(null, `${file.fieldname}-${req.contador}${path.extname(file.originalname).toLowerCase()}`);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: cfg.MAX_MB_POR_ARQUIVO * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const esperado = EXTENSOES[file.fieldname];
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!esperado) return cb(new Error(`Campo inesperado: ${file.fieldname}`));
+    if (ext !== esperado) {
+      return cb(new Error(`"${nomeReal(file.originalname)}" não é um arquivo ${esperado} (campo ${file.fieldname}).`));
+    }
+    cb(null, true);
+  },
+}).fields([
+  { name: 'estudos', maxCount: cfg.MAX_PDFS },
+  { name: 'ficha', maxCount: 1 },
+  { name: 'anexoA', maxCount: 1 },
+]);
+
+function criarPastaDoJob(req, res, next) {
+  req.jobId = crypto.randomUUID();
+  fs.mkdirSync(pastaDoJob(req.jobId), { recursive: true });
+  next();
+}
+
+// ---------- Rotas ----------
+app.get('/api/saude', (req, res) => res.json({ ok: true }));
+
+// Tags encontradas dentro do template Word
+app.get('/api/template/tags', (req, res) => {
+  try {
+    res.json({ tags: listarTagsDoTemplate(cfg.TEMPLATE) });
+  } catch (e) {
+    res.status(500).json({ erro: `Não consegui abrir o template: ${e.message}` });
+  }
+});
+
+// Campos que a pessoa digita na tela (origem 'manual' no mapping.js)
+app.get('/api/manuais', (req, res) => res.json({ campos: camposManuais() }));
+
+// 1) Receber arquivos (pode vir sem nenhum: gera relatório em branco)
+app.post('/api/jobs', criarPastaDoJob, (req, res) => {
+  upload(req, res, (err) => {
+    if (err) {
+      fs.rmSync(pastaDoJob(req.jobId), { recursive: true, force: true });
+      return res.status(400).json({ erro: err.message });
+    }
+    const f = req.files || {};
+    const item = (a) => ({ nome: nomeReal(a.originalname), caminho: a.path });
+    let manuais = {};
+    try {
+      manuais = JSON.parse(req.body?.manuais || '{}');
+    } catch (e) {
+      /* ignora JSON ruim */
+    }
+    const meta = {
+      id: req.jobId,
+      manuais,
+      criadoEm: new Date().toISOString(),
+      estudos: (f.estudos || []).map(item),
+      ficha: f.ficha ? item(f.ficha[0]) : null,
+      anexoA: f.anexoA ? item(f.anexoA[0]) : null,
+    };
+    salvarMeta(req.jobId, meta);
+    res.json({ jobId: req.jobId, arquivos: resumoArquivos(meta) });
+  });
+});
+
+// 2) Extrair + mapear (devolve o JSON que vai para o Word)
+app.get('/api/jobs/:id/dados', async (req, res) => {
+  try {
+    res.json(await processarJob(req.params.id));
+  } catch (e) {
+    res.status(500).json({ erro: e.message });
+  }
+});
+
+// Dados brutos (texto dos PDFs + células do Excel) para baixar e me enviar
+app.get('/api/jobs/:id/bruto', async (req, res) => {
+  try {
+    const { bruto } = await processarJob(req.params.id);
+    res.setHeader('Content-Disposition', 'attachment; filename="thermalgen-dados-brutos.json"');
+    res.json(bruto);
+  } catch (e) {
+    res.status(500).json({ erro: e.message });
+  }
+});
+
+// 3) Gerar o .docx
+app.post('/api/jobs/:id/gerar', async (req, res) => {
+  try {
+    const orig = await processarJob(req.params.id);
+    let dadosFinal = orig.dados;
+    
+    // Aceita dados editados pelo usuário
+    if (req.body && req.body.dados) {
+      dadosFinal = req.body.dados;
+    }
+
+    const meta = lerMeta(req.params.id);
+    meta.numero_relatorio = dadosFinal.numero_relatorio;
+    salvarMeta(req.params.id, meta);
+
+    const buffer = gerarRelatorio(cfg.TEMPLATE, dadosFinal);
+    const arquivoDestino = path.join(cfg.PASTA_SAIDA, `${req.params.id}.docx`);
+    fs.writeFileSync(arquivoDestino, buffer);
+
+    if (meta.anexoA) {
+      const { exec } = require('child_process');
+      const scriptPy = path.join(__dirname, 'src', 'extratores', 'mesclar_anexo.py');
+      try {
+        await new Promise((resolve) => {
+          exec(`python "${scriptPy}" "${arquivoDestino}" "${meta.anexoA.caminho}"`, (error, stdout, stderr) => {
+            if (error) {
+              console.error("Falha ao injetar Anexo A com Python COM:", stdout, stderr);
+            } else {
+              console.log("Anexo A injetado com sucesso via Python COM.", stdout);
+            }
+            resolve();
+          });
+        });
+      } catch (e) {
+        console.error("Erro inesperado executando Python COM:", e.message);
+      }
+    }
+
+    res.json({ ok: true, download: `/api/jobs/${req.params.id}/download` });
+  } catch (e) {
+    res.status(500).json({ erro: e.message });
+  }
+});
+
+app.get('/api/jobs/:id/download', (req, res) => {
+  try {
+    pastaDoJob(req.params.id); // valida o id
+    const arquivo = path.join(cfg.PASTA_SAIDA, `${req.params.id}.docx`);
+    if (!fs.existsSync(arquivo)) return res.status(404).json({ erro: 'Relatório ainda não gerado' });
+    
+    const meta = lerMeta(req.params.id) || {};
+    const numero = meta.numero_relatorio ? String(meta.numero_relatorio).replace(/[^a-zA-Z0-9_-]/g, '-') : 'S-N';
+    
+    res.download(arquivo, `Relatorio Qualificacao ${numero}.docx`);
+  } catch (e) {
+    res.status(400).json({ erro: e.message });
+  }
+});
+
+// Se o frontend já foi "buildado" (npm run build), o backend serve a tela também.
+if (fs.existsSync(cfg.PASTA_FRONT_BUILD)) {
+  app.use(express.static(cfg.PASTA_FRONT_BUILD));
+  app.get(/^\/(?!api).*/, (req, res) => res.sendFile(path.join(cfg.PASTA_FRONT_BUILD, 'index.html')));
+}
+
+app.listen(cfg.PORTA, () => console.log(`ThermalGen API rodando em http://localhost:${cfg.PORTA}`));
