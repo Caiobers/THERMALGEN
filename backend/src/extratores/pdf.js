@@ -44,64 +44,67 @@ function extrairMatriz(linhasTexto) {
 
 function extrairEstatisticasRegex(textoTotal, tituloPagina) {
   const result = { min: null, max: null, media: null };
-  
-  // Limpa caracteres especiais, quebras de linha viram espaços
   const textoLimpo = textoTotal.replace(/\r?\n/g, ' ');
   
-  // Encontra a seção a partir do título até "Análise global dos dados" e pega o resto
-  const regexSecao = new RegExp(tituloPagina.replace('Estatisticas', 'Estat[íi]sticas') + '.*?Análise global dos dados(.*)', 'i');
-  const matchSecao = textoLimpo.match(regexSecao);
+  // Tenta formato Autoclave ("Análise global dos dados")
+  let regexSecao = new RegExp(tituloPagina.replace('Estatisticas', 'Estat[íi]sticas') + '.*?Análise global dos dados(.*)', 'i');
+  let matchSecao = textoLimpo.match(regexSecao);
   
-  if (!matchSecao) {
-    console.log(`\n[PDF EXTRAÇÃO - FALHA] Não encontrou a seção "Análise global dos dados" para: ${tituloPagina}`);
+  if (matchSecao) {
+    const bloco = matchSecao[1];
+    const mMin = bloco.match(/m[íi]n[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i);
+    const mMax = bloco.match(/m[áa]x[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i);
+    const mMedia = bloco.match(/m[ée]dia[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i);
+    if (mMin) result.min = parseFloat(mMin[1].replace(',', '.'));
+    if (mMax) result.max = parseFloat(mMax[1].replace(',', '.'));
+    if (mMedia) result.media = parseFloat(mMedia[1].replace(',', '.'));
     return result;
   }
   
-  const bloco = matchSecao[1];
+  // Tenta formato Lavadora ("Advanced Statistics :")
+  // Lavadora title is "Statistic's name: Relatório de estatisticas - Temperatura"
+  regexSecao = new RegExp("Statistic's name:.*?" + tituloPagina.replace('Estatisticas', 'estatisticas') + '.*?Advanced Statistics\\s*:(.*)', 'i');
+  matchSecao = textoLimpo.match(regexSecao);
   
-  try {
-    // Nova Regex SUPER ROBUSTA.
-    // [^0-9-]*? significa: "ignore qualquer coisa (espaços, tabs, pontos, vírgulas, quebras de linha)
-    // até encontrar o primeiro dígito ou sinal de menos".
-    const regexMin = /m[íi]n[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i;
-    const regexMax = /m[áa]x[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i;
-    const regexMedia = /m[ée]dia[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i;
-
-    const mMin = bloco.match(regexMin);
+  if (matchSecao) {
+    const bloco = matchSecao[1];
+    const mMin = bloco.match(/Min\(min\).*?:\s*(-?\d+(?:[.,]\d+)?)/i);
+    const mMax = bloco.match(/Max\(max\).*?:\s*(-?\d+(?:[.,]\d+)?)/i);
+    const mMedia = bloco.match(/Overall Mean\s*:\s*(-?\d+(?:[.,]\d+)?)/i);
     if (mMin) result.min = parseFloat(mMin[1].replace(',', '.'));
-    
-    const mMax = bloco.match(regexMax);
     if (mMax) result.max = parseFloat(mMax[1].replace(',', '.'));
-    
-    const mMedia = bloco.match(regexMedia);
     if (mMedia) result.media = parseFloat(mMedia[1].replace(',', '.'));
-
-    // Validação de segurança
-    if (result.min === null || result.max === null || result.media === null) {
-      throw new Error("Não foi possível encontrar todos os 3 valores (Mín, Máx, Média).");
-    }
-
-    console.log(`\n--- Extração do PDF para ${tituloPagina} (SUCESSO) ---`);
-    console.log(`Resultados: Mín=${result.min}, Máx=${result.max}, Média=${result.media}`);
-    console.log(`------------------------------------------------------\n`);
-
-  } catch (error) {
-    console.error(`\n[!!! ERRO CRÍTICO NA EXTRAÇÃO !!!]`);
-    console.error(`Página: ${tituloPagina}`);
-    console.error(`Motivo: ${error.message}`);
-    console.error(`\n--- RAW TEXT (TEXTO BRUTO LIDO DO PDF) ---`);
-    // Imprime o trecho completo em torno do erro para debug
-    console.error(bloco.substring(0, 500));
-    console.error(`------------------------------------------\n`);
+    return result;
   }
-
+  
+  console.log(`\n[PDF EXTRAÇÃO - FALHA] Não encontrou a seção de estatísticas para: ${tituloPagina}`);
   return result;
+}
+
+function extrairLetalidadeMinima(textoTotal) {
+  const textoLimpo = textoTotal.replace(/\r?\n/g, ' ');
+  const regexSecao = /Statistic's name:\s*Relatório de A0(.*?)(?=Statistic's name:|$)/i;
+  const matchSecao = textoLimpo.match(regexSecao);
+
+  if (matchSecao) {
+    const bloco = matchSecao[1];
+    const matchFAcc = bloco.match(/F Acc\.\s+([\d,\.\s]+)/i);
+    if (matchFAcc) {
+      const numbers = matchFAcc[1].trim().split(/\s+/).map(n => parseFloat(n.replace(',', '.')));
+      const validNumbers = numbers.filter(n => !isNaN(n));
+      if (validNumbers.length > 0) {
+        return Math.min(...validNumbers);
+      }
+    }
+  }
+  return null;
 }
 
 function extrairEstatisticasGlobais(textoTotal) {
   return {
     temperatura: extrairEstatisticasRegex(textoTotal, 'Relatório de Estatisticas - Temperatura'),
-    pressao: extrairEstatisticasRegex(textoTotal, 'Relatório de Estatisticas - Pressão')
+    pressao: extrairEstatisticasRegex(textoTotal, 'Relatório de Estatisticas - Pressão'),
+    letalidade: extrairLetalidadeMinima(textoTotal)
   };
 }
 

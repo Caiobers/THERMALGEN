@@ -14,6 +14,6 @@ module.exports = {
   TEMPLATE: path.join(RAIZ, 'templates', 'modelo.docx'),
 
   // Limites de upload
-  MAX_PDFS: 12,
+  MAX_PDFS: 60,
   MAX_MB_POR_ARQUIVO: 50,
 };

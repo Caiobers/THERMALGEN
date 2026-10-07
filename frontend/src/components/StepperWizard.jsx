@@ -413,7 +413,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
           <DropzoneWizard titulo="Ficha de Ensaio (Excel)" descricao="Dados do cliente, programas e equipamento" extensao=".xlsx" icone={FileSpreadsheet} arquivos={ficha} onChange={setFicha} />
         )}
         {etapa === 1 && (
-          <DropzoneWizard titulo="Estudos de Temperatura (PDFs)" descricao="Arraste para reordenar — a ordem define o número do estudo no relatório" extensao=".pdf" icone={FileText} multiplo max={12} arquivos={estudos} onChange={setEstudos} />
+          <DropzoneWizard titulo="Estudos de Temperatura (PDFs)" descricao="Arraste para reordenar — a ordem define o número do estudo no relatório" extensao=".pdf" icone={FileText} multiplo max={60} arquivos={estudos} onChange={setEstudos} />
         )}
         {etapa === 2 && (
           <DropzoneWizard titulo="Anexo A (Word)" descricao="Gráficos e imagens do equipamento" extensao=".docx" icone={FileType2} arquivos={anexoA} onChange={setAnexoA} />

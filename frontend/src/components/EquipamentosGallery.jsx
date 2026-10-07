@@ -47,7 +47,7 @@ const EQUIPAMENTOS = [
     cor: 'from-emerald-500 to-teal-600',
     fundo: 'bg-emerald-50',
     borda: 'border-emerald-100',
-    status: 'em_construcao',
+    status: 'ativo',
     termoBusca: 'Termodesinfectora',
   },
 ];

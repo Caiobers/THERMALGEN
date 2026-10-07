@@ -81,6 +81,23 @@ const CAMPOS = {
   integrador_quimico_modelo:     { origem: 'manual', rotulo: 'Int. Químico - Modelo' },
   integrador_quimico_lote:       { origem: 'manual', rotulo: 'Int. Químico - Lote' },
   integrador_quimico_validade:   { origem: 'manual', rotulo: 'Int. Químico - Validade' },
+
+  // ---- Campos Manuais (Lavadora) ----------------------------------------------
+  indicador_limpeza1_fabricante: { origem: 'manual', rotulo: 'Ind. Limpeza 1 - Fabricante' },
+  indicador_limpeza1_lote:       { origem: 'manual', rotulo: 'Ind. Limpeza 1 - Lote' },
+  indicador_limpeza1_validade:   { origem: 'manual', rotulo: 'Ind. Limpeza 1 - Validade' },
+
+  indicador_limpeza2_fabricante: { origem: 'manual', rotulo: 'Ind. Limpeza 2 - Fabricante' },
+  indicador_limpeza2_lote:       { origem: 'manual', rotulo: 'Ind. Limpeza 2 - Lote' },
+  indicador_limpeza2_validade:   { origem: 'manual', rotulo: 'Ind. Limpeza 2 - Validade' },
+
+  detergente_enzimatico_fabricante: { origem: 'manual', rotulo: 'Det. Enzimático - Fabricante' },
+  detergente_enzimatico_lote:       { origem: 'manual', rotulo: 'Det. Enzimático - Lote' },
+  detergente_enzimatico_validade:   { origem: 'manual', rotulo: 'Det. Enzimático - Validade' },
+
+  detergente_multi_fabricante: { origem: 'manual', rotulo: 'Det. Multi - Fabricante' },
+  detergente_multi_lote:       { origem: 'manual', rotulo: 'Det. Multi - Lote' },
+  detergente_multi_validade:   { origem: 'manual', rotulo: 'Det. Multi - Validade' },
 };
 
 // =============================================================================
@@ -142,7 +159,7 @@ function letraParaNumero(letra) {
 
 function formatar(numero, casas = ESTUDOS.casasDecimais) {
   if (numero === null || numero === undefined || Number.isNaN(numero)) return '';
-  return Number(numero).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+  return Number(numero).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: Math.max(casas, 3) });
 }
 
 // Valor do Excel -> texto. Inteiros sem separador de milhar (nº de série, ano).
@@ -310,6 +327,10 @@ function montarEstudos(tabelas, pdfs, avisos) {
         if (pdf.estatisticasGlobais.pressao.min !== null) est.pressao.min = pdf.estatisticasGlobais.pressao.min;
         if (pdf.estatisticasGlobais.pressao.max !== null) est.pressao.max = pdf.estatisticasGlobais.pressao.max;
         if (pdf.estatisticasGlobais.pressao.media !== null) est.pressao.media = pdf.estatisticasGlobais.pressao.media;
+        
+        if (pdf.estatisticasGlobais.letalidade !== undefined && pdf.estatisticasGlobais.letalidade !== null) {
+           est.f0 = pdf.estatisticasGlobais.letalidade;
+        }
       }
 
       if (!pdf.matriz.length && !pdf.estatisticasGlobais?.temperatura.media) {
@@ -331,9 +352,11 @@ function montarEstudos(tabelas, pdfs, avisos) {
       t_max: formatar(est?.temperatura.max),
       t_media: formatar(est?.temperatura.media),
       p_min: formatar(est?.pressao?.min, 2),
-      p_max: formatar(est?.pressao?.max, 2),
-      p_media: formatar(est?.pressao?.media, 2),
-      f0: formatar(est?.f0, 2),
+      p_max: formatar(est?.pressao?.max, 2) || '-',
+      p_media: formatar(est?.pressao?.media, 2) || '-',
+      f0: est?.f0 !== undefined && est?.f0 !== null ? formatar(est.f0, 2) + ' minutos' : '-',
+      tem_f0: est?.f0 !== undefined && est?.f0 !== null,
+      sem_f0: !(est?.f0 !== undefined && est?.f0 !== null),
     });
   }
   return lista;
@@ -359,12 +382,19 @@ function montarDados({ ficha, pdfs, manuais = {} }) {
 
   // Programas:  {#programas} {programa_nome} {programa_temperatura}
   //             {programa_tempo_exposicao} {programa_tempo_secagem} {/programas}
-  dados.programas = tabelas.programas.map((p) => ({
-    programa_nome: p.nome,
-    programa_temperatura: p.temperatura,
-    programa_tempo_exposicao: p.tempo_exposicao,
-    programa_tempo_secagem: p.tempo_secagem,
-  }));
+  dados.programas = tabelas.programas.map((p) => {
+    let temp = p.temperatura;
+    // Se for só número inteiro (ex: "93"), adiciona ",0ºC". Se já tiver "ºC", mantém.
+    if (/^\d+$/.test(temp)) temp += ',0ºC';
+    else if (/^\d+,\d+$/.test(temp)) temp += 'ºC';
+    
+    return {
+      programa_nome: p.nome,
+      programa_temperatura: temp,
+      programa_tempo_exposicao: p.tempo_exposicao.replace(' min', ' minutos'),
+      programa_tempo_secagem: p.tempo_secagem.replace(' min', ' minutos'),
+    };
+  });
 
   // Estudos
   const estudos = montarEstudos(tabelas, pdfs, avisos);
@@ -390,8 +420,8 @@ function montarDados({ ficha, pdfs, manuais = {} }) {
 
 
 
-  // Tags soltas: {estudo1_t_min} ... {estudo12_f0}
-  for (let n = 1; n <= 12; n++) {
+  // Tags soltas: {estudo1_t_min} ... {estudo60_f0}
+  for (let n = 1; n <= 60; n++) {
     const e = estudos[n - 1] || {};
     for (const campo of ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'p_min', 'p_max', 'p_media', 'f0']) {
       let val = e[campo] ?? '';
@@ -400,9 +430,13 @@ function montarDados({ ficha, pdfs, manuais = {} }) {
       if (['p_min', 'p_max', 'p_media'].includes(campo) && val === '') {
         val = '-';
       }
-      // Se for f0 e estiver vazio, coloca "-"
-      if (campo === 'f0' && val === '') {
-        val = '-';
+      // Se for f0
+      if (campo === 'f0') {
+        if (val === '' || val === '-') {
+          val = '-';
+        } else if (!val.includes('minutos')) {
+          val = val + ' minutos';
+        }
       }
       // Se for temperatura e não tiver valor, também coloca "-"
       if (['t_min', 't_max', 't_media'].includes(campo)) {
@@ -415,6 +449,10 @@ function montarDados({ ficha, pdfs, manuais = {} }) {
 
       dados[`estudo${n}_${campo}`] = val;
     }
+    
+    // Booleanos para condicional de cada estudo solto
+    dados[`estudo${n}_tem_f0`] = !!e.tem_f0;
+    dados[`estudo${n}_sem_f0`] = !e.tem_f0;
   }
 
   return { dados, avisos };
