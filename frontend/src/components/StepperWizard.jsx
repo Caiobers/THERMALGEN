@@ -266,7 +266,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
     setErro('');
     setCarregando('Lendo arquivos…');
     try {
-      const job = await enviarArquivos({ estudos, ficha: ficha[0], anexoA: anexoA[0], manuais });
+      const job = await enviarArquivos({ equipamentoId: equipamento?.id, estudos, ficha: ficha[0], anexoA: anexoA[0], manuais });
       setJobId(job.jobId);
       setResultado(await buscarDados(job.jobId));
       setEtapa(4);

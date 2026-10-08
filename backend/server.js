@@ -88,6 +88,7 @@ app.post('/api/jobs', criarPastaDoJob, (req, res) => {
     }
     const meta = {
       id: req.jobId,
+      equipamentoId: req.body?.equipamentoId,
       manuais,
       criadoEm: new Date().toISOString(),
       estudos: (f.estudos || []).map(item),
@@ -134,7 +135,8 @@ app.post('/api/jobs/:id/gerar', async (req, res) => {
     meta.numero_relatorio = dadosFinal.numero_relatorio;
     salvarMeta(req.params.id, meta);
 
-    const buffer = gerarRelatorio(cfg.TEMPLATE, dadosFinal);
+    const tpl = cfg.TEMPLATES[meta.equipamentoId] || cfg.TEMPLATES.padrao;
+    const buffer = gerarRelatorio(tpl, dadosFinal);
     const arquivoDestino = path.join(cfg.PASTA_SAIDA, `${req.params.id}.docx`);
     fs.writeFileSync(arquivoDestino, buffer);
 

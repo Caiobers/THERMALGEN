@@ -5,8 +5,9 @@ async function resposta(r) {
   return json;
 }
 
-export async function enviarArquivos({ estudos, ficha, anexoA, manuais = {} }) {
+export async function enviarArquivos({ equipamentoId, estudos, ficha, anexoA, manuais = {} }) {
   const form = new FormData();
+  if (equipamentoId) form.append('equipamentoId', equipamentoId);
   estudos.forEach((f) => form.append('estudos', f));
   if (ficha) form.append('ficha', ficha);
   if (anexoA) form.append('anexoA', anexoA);

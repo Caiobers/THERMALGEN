@@ -10,8 +10,12 @@ module.exports = {
   PASTA_SAIDA: path.join(RAIZ, 'saida'),
   PASTA_FRONT_BUILD: path.join(RAIZ, '..', 'frontend', 'dist'),
 
-  // Template Word padrão do sistema (com as tags {}).
-  TEMPLATE: path.join(RAIZ, 'templates', 'modelo.docx'),
+  // Templates Word do sistema
+  TEMPLATES: {
+    autoclave: path.join(RAIZ, 'templates', 'modelo_autoclave.docx'),
+    termodesinfectora: path.join(RAIZ, 'templates', 'modelo_lavadora.docx'),
+    padrao: path.join(RAIZ, 'templates', 'modelo.docx'), // Fallback
+  },
 
   // Limites de upload
   MAX_PDFS: 60,
