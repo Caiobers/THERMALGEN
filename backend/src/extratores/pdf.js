@@ -83,6 +83,14 @@ function extrairEstatisticasRegex(textoTotal, tituloPagina) {
 
 function extrairLetalidadeMinima(textoTotal) {
   const textoLimpo = textoTotal.replace(/\r?\n/g, ' ');
+
+  // Formato Autoclave: "Letalidade - mín. Série Letalidade:38,26"
+  const mAuto = textoLimpo.match(/Letalidade\s*-\s*m[íi]n\.?\s*S[ée]rie\s*Letalidade\s*:\s*(-?\d+(?:[.,]\d+)?)/i);
+  if (mAuto) {
+    return parseFloat(mAuto[1].replace(',', '.'));
+  }
+
+  // Formato Lavadora
   const regexSecao = /Statistic's name:\s*Relatório de A0(.*?)(?=Statistic's name:|$)/i;
   const matchSecao = textoLimpo.match(regexSecao);
 

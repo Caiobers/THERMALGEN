@@ -14,8 +14,9 @@ module.exports = {
   TEMPLATES: {
     autoclave: path.join(RAIZ, 'templates', 'modelo_autoclave.docx'),
     termodesinfectora: path.join(RAIZ, 'templates', 'modelo_lavadora.docx'),
-    padrao: path.join(RAIZ, 'templates', 'modelo.docx'), // Fallback
+    padrao: path.join(RAIZ, 'templates', 'modelo_autoclave.docx'), // Fallback
   },
+  TEMPLATE: path.join(RAIZ, 'templates', 'modelo_autoclave.docx'),
 
   // Limites de upload
   MAX_PDFS: 60,

@@ -255,12 +255,180 @@ function lerTabela(ficha, def, nome, avisos) {
   return linhas;
 }
 
+function detectarFormatoFicha(ficha) {
+  if (!ficha || !ficha.grade) return 'legado';
+  const temCodigos = ficha.grade.some(
+    (c) => c.coluna === 1 && /^(CL|EQ|EN|PR|ID|CR|IN|RS|CM)-\d+/i.test(String(c.valor || '').trim())
+  );
+  return temCodigos ? 'codigos' : 'legado';
+}
+
+function extrairDadosFichaCodigos(ficha) {
+  const porCodigo = new Map();
+  for (const c of ficha.grade) {
+    if (c.coluna === 1 && c.valor) {
+      const cod = String(c.valor).trim().toUpperCase();
+      const celulasLinha = ficha.grade.filter((x) => x.linha === c.linha && x.aba === c.aba);
+      const rotulo = celulasLinha.find((x) => x.coluna === 2)?.valor || '';
+      const valor = celulasLinha.find((x) => x.coluna === 3)?.valor || '';
+      porCodigo.set(cod, { linha: c.linha, rotulo, valor: valorParaTexto(valor), celulasLinha });
+    }
+  }
+
+  const get = (cod) => porCodigo.get(cod.toUpperCase())?.valor || '';
+
+  // 1. Campos cadastrais
+  let ambTemp = get('EN-001');
+  if (ambTemp && !ambTemp.includes('°C') && !ambTemp.includes('ºC')) ambTemp += ' °C';
+
+  let ambUmid = get('EN-002');
+  if (ambUmid && !ambUmid.includes('%')) ambUmid += ' % UR';
+
+  const campos = {
+    numero_relatorio: get('ID-001'),
+    proposta_numero: get('ID-002'),
+    cliente_nome: get('CL-001'),
+    cliente_endereco: get('CL-002'),
+
+    // Aprovadores
+    aprovador1_nome: get('CL-003'),
+    aprovador1_resp: 'Revisão',
+    aprovador1_depto: get('CL-004'),
+    aprovador2_nome: get('CL-005'),
+    aprovador2_resp: 'Aprovação',
+    aprovador2_depto: get('CL-006'),
+    aprovador3_nome: get('CL-007'),
+    aprovador3_resp: get('CL-007') ? 'Aprovação' : '',
+    aprovador3_depto: get('CL-008'),
+
+    // Equipamento
+    equipamento_nome: get('EQ-001'),
+    equipamento_fabricante: get('EQ-002'),
+    equipamento_modelo: get('EQ-003'),
+    equipamento_serie: get('EQ-004'),
+    equipamento_tag: get('EQ-005'),
+    equipamento_ano: get('EQ-006') === 'N/C' ? '-' : get('EQ-006'),
+    equipamento_local: get('EQ-007'),
+
+    // Condições ambientais
+    ambiente_temperatura: ambTemp,
+    ambiente_umidade: ambUmid,
+
+    // Validador / Instrumentos
+    calibracao_validador: get('IN-003') ? `${get('IN-001')} ${get('IN-002')} - N.S: ${get('IN-003')}`.trim() : '',
+    calibracao_transdutor: get('IN-004'),
+
+    // Comentários
+    comentarios: get('CM-001'),
+  };
+
+  // 2. Programas do Equipamento
+  const programas = [];
+  for (let p = 1; p <= 15; p++) {
+    const pad = String(p).padStart(3, '0');
+    const nome = get(`PR-${pad}-01`);
+    if (!nome || nome === 'N/C' || nome === '-') continue;
+
+    let temp = get(`PR-${pad}-02`);
+    let tempoExp = get(`PR-${pad}-03`);
+    let tempoSec = get(`PR-${pad}-04`);
+
+    if (/^\s*00:(\d{2}):00\s*$/.test(tempoExp)) {
+      const min = parseInt(tempoExp.match(/^\s*00:(\d{2}):00\s*$/)[1], 10);
+      tempoExp = `${min} minutos`;
+    }
+
+    if (/^\s*00:(\d{2}):00\s*$/.test(tempoSec)) {
+      const min = parseInt(tempoSec.match(/^\s*00:(\d{2}):00\s*$/)[1], 10);
+      tempoSec = `${min} minutos`;
+    }
+
+    programas.push({
+      nome,
+      temperatura: temp,
+      tempo_exposicao: tempoExp,
+      tempo_secagem: tempoSec === 'N/C' ? '-' : tempoSec,
+    });
+  }
+
+  // 3. Estudos da tabela de resultados
+  const estudos = [];
+  const cabEstudos = ficha.grade.find(
+    (x) => (x.coluna === 1 || x.coluna === 2) && normalizar(x.valor) === 'n do estudo'
+  );
+
+  if (cabEstudos) {
+    const colNum = cabEstudos.coluna; // coluna do "N° do Estudo" (normalmente 2)
+    for (let l = cabEstudos.linha + 1; ; l++) {
+      const row = ficha.grade.filter((x) => x.linha === l && x.aba === cabEstudos.aba);
+      const celNum = row.find((x) => x.coluna === colNum)?.valor;
+      if (!celNum || String(celNum).trim() === '' || String(celNum).includes('[preencher]') || celNum === 'N/C') break;
+
+      const m = String(celNum).match(/\d+/);
+      const numero = m ? m[0] : String(estudos.length + 1);
+
+      const celTipo = row.find((x) => x.coluna === colNum + 2)?.valor;
+      if (!celTipo || String(celTipo).includes('[preencher]')) break;
+
+      const celProg = row.find((x) => x.coluna === colNum + 1)?.valor || '';
+      const celRes = row.find((x) => x.coluna === colNum + 3)?.valor || 'Aprovado';
+      const celDataObj = row.find((x) => x.coluna === colNum + 4);
+
+      let dataStr = '';
+      let dataTs = undefined;
+      if (celDataObj) {
+        if (celDataObj.data) {
+          dataTs = celDataObj.data;
+          dataStr = dataBR(dataTs);
+        } else if (celDataObj.valor) {
+          dataStr = valorParaTexto(celDataObj.valor);
+          if (/^\d{4}-\d{2}-\d{2}/.test(dataStr)) {
+            const [ano, mes, dia] = dataStr.split('T')[0].split('-');
+            dataTs = Date.UTC(parseInt(ano), parseInt(mes) - 1, parseInt(dia));
+            dataStr = `${dia}/${mes}/${ano}`;
+          } else if (/^\d{2}\/\d{2}\/\d{4}/.test(dataStr)) {
+            const [dia, mes, ano] = dataStr.split('/');
+            dataTs = Date.UTC(parseInt(ano), parseInt(mes) - 1, parseInt(dia));
+          }
+        }
+      }
+
+      estudos.push({
+        numero,
+        programa: valorParaTexto(celProg),
+        tipo: valorParaTexto(celTipo),
+        resultado: valorParaTexto(celRes),
+        data: dataStr,
+        data_ts: dataTs,
+      });
+    }
+  }
+
+  return { campos, programas, estudos };
+}
+
 function periodoDoEnsaio(estudos) {
-  const datas = (estudos || []).map((e) => e.data_ts).filter((t) => t !== undefined);
+  const datas = (estudos || [])
+    .map((e) => {
+      if (e.data_ts !== undefined) return e.data_ts;
+      if (e.data) {
+        if (/^\d{2}\/\d{2}\/\d{4}$/.test(e.data)) {
+          const [d, m, y] = e.data.split('/');
+          return Date.UTC(parseInt(y), parseInt(m) - 1, parseInt(d));
+        }
+        if (/^\d{4}-\d{2}-\d{2}/.test(e.data)) {
+          const [y, m, d] = e.data.split('T')[0].split('-');
+          return Date.UTC(parseInt(y), parseInt(m) - 1, parseInt(d));
+        }
+      }
+      return undefined;
+    })
+    .filter((t) => t !== undefined && !isNaN(t));
+
   if (!datas.length) return '';
   const ini = dataBR(Math.min(...datas));
   const fim = dataBR(Math.max(...datas));
-  return ini === fim ? ini : `${ini} - ${fim}`;
+  return ini === fim ? ini : `${ini} à ${fim}`;
 }
 
 // ---- Resolver um campo ------------------------------------------------------
@@ -366,33 +534,67 @@ function montarEstudos(tabelas, pdfs, avisos) {
 function montarDados({ ficha, pdfs, manuais = {} }) {
   const avisos = [];
   const fichaIdx = ficha ? indexarFicha(ficha) : null;
+  const formato = detectarFormatoFicha(fichaIdx);
 
-  // Tabelas da ficha
-  const tabelas = {
-    programas: fichaIdx ? lerTabela(fichaIdx, TABELAS.programas, 'programas', avisos) : [],
-    estudos: fichaIdx ? lerTabela(fichaIdx, TABELAS.estudos, 'estudos', avisos) : [],
-  };
+  let tabelas = { programas: [], estudos: [] };
+  let dadosFichaCodigos = null;
+
+  if (fichaIdx) {
+    if (formato === 'codigos') {
+      dadosFichaCodigos = extrairDadosFichaCodigos(fichaIdx);
+      tabelas.programas = dadosFichaCodigos.programas;
+      tabelas.estudos = dadosFichaCodigos.estudos;
+    } else {
+      tabelas.programas = lerTabela(fichaIdx, TABELAS.programas, 'programas', avisos);
+      tabelas.estudos = lerTabela(fichaIdx, TABELAS.estudos, 'estudos', avisos);
+    }
+  }
 
   const ctx = { ficha: fichaIdx, pdfs, manuais, tabelas };
   const dados = {};
 
   for (const [tag, regra] of Object.entries(CAMPOS)) {
-    dados[tag] = resolverCampo(tag, regra, ctx, avisos);
+    if (dadosFichaCodigos && (tag in dadosFichaCodigos.campos)) {
+      dados[tag] = dadosFichaCodigos.campos[tag];
+    } else {
+      dados[tag] = resolverCampo(tag, regra, ctx, avisos);
+    }
   }
 
   // Programas:  {#programas} {programa_nome} {programa_temperatura}
   //             {programa_tempo_exposicao} {programa_tempo_secagem} {/programas}
   dados.programas = tabelas.programas.map((p) => {
-    let temp = p.temperatura;
-    // Se for só número inteiro (ex: "93"), adiciona ",0ºC". Se já tiver "ºC", mantém.
+    let temp = String(p.temperatura || '');
     if (/^\d+$/.test(temp)) temp += ',0ºC';
     else if (/^\d+,\d+$/.test(temp)) temp += 'ºC';
-    
+
+    let tempoExp = String(p.tempo_exposicao || '').trim();
+    if (/^\s*00:(\d{2}):00\s*$/.test(tempoExp)) {
+      const min = parseInt(tempoExp.match(/^\s*00:(\d{2}):00\s*$/)[1], 10);
+      tempoExp = `${min} minutos`;
+    } else if (/^\d+$/.test(tempoExp)) {
+      tempoExp = `${tempoExp} minutos`;
+    } else if (tempoExp) {
+      tempoExp = tempoExp.replace(/\s*min(utos)?/gi, '') + ' minutos';
+    }
+
+    let tempoSec = String(p.tempo_secagem || '').trim();
+    if (tempoSec === 'N/C' || tempoSec === '' || tempoSec === '-') {
+      tempoSec = '-';
+    } else if (/^\s*00:(\d{2}):00\s*$/.test(tempoSec)) {
+      const min = parseInt(tempoSec.match(/^\s*00:(\d{2}):00\s*$/)[1], 10);
+      tempoSec = `${min} minutos`;
+    } else if (/^\d+$/.test(tempoSec)) {
+      tempoSec = `${tempoSec} minutos`;
+    } else if (tempoSec) {
+      tempoSec = tempoSec.replace(/\s*min(utos)?/gi, '') + ' minutos';
+    }
+
     return {
-      programa_nome: p.nome,
+      programa_nome: p.nome || '',
       programa_temperatura: temp,
-      programa_tempo_exposicao: p.tempo_exposicao.replace(' min', ' minutos'),
-      programa_tempo_secagem: p.tempo_secagem.replace(' min', ' minutos'),
+      programa_tempo_exposicao: tempoExp,
+      programa_tempo_secagem: tempoSec,
     };
   });
 

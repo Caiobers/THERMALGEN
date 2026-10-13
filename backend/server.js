@@ -62,8 +62,11 @@ app.get('/api/saude', (req, res) => res.json({ ok: true }));
 // Tags encontradas dentro do template Word
 app.get('/api/template/tags', (req, res) => {
   try {
-    res.json({ tags: listarTagsDoTemplate(cfg.TEMPLATE) });
+    const eq = req.query?.equipamentoId;
+    const tpl = (eq && cfg.TEMPLATES?.[eq]) || cfg.TEMPLATES?.padrao || cfg.TEMPLATE;
+    res.json({ tags: listarTagsDoTemplate(tpl) });
   } catch (e) {
+    console.error('[ERRO /api/template/tags]', e);
     res.status(500).json({ erro: `Não consegui abrir o template: ${e.message}` });
   }
 });
@@ -105,6 +108,7 @@ app.get('/api/jobs/:id/dados', async (req, res) => {
   try {
     res.json(await processarJob(req.params.id));
   } catch (e) {
+    console.error('[ERRO /api/jobs/:id/dados]', e);
     res.status(500).json({ erro: e.message });
   }
 });
@@ -116,6 +120,7 @@ app.get('/api/jobs/:id/bruto', async (req, res) => {
     res.setHeader('Content-Disposition', 'attachment; filename="thermalgen-dados-brutos.json"');
     res.json(bruto);
   } catch (e) {
+    console.error('[ERRO /api/jobs/:id/bruto]', e);
     res.status(500).json({ erro: e.message });
   }
 });
@@ -161,6 +166,7 @@ app.post('/api/jobs/:id/gerar', async (req, res) => {
 
     res.json({ ok: true, download: `/api/jobs/${req.params.id}/download` });
   } catch (e) {
+    console.error('[ERRO /api/jobs/:id/gerar]', e);
     res.status(500).json({ erro: e.message });
   }
 });

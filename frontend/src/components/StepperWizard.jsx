@@ -264,10 +264,11 @@ export default function StepperWizard({ equipamento, onVoltar }) {
 
   async function processarEIrParaPreview() {
     setErro('');
-    setCarregando('Lendo arquivos…');
+    setCarregando('Enviando arquivos...');
     try {
       const job = await enviarArquivos({ equipamentoId: equipamento?.id, estudos, ficha: ficha[0], anexoA: anexoA[0], manuais });
       setJobId(job.jobId);
+      setCarregando('Lendo dados dos PDFs e Ficha de Ensaio...');
       setResultado(await buscarDados(job.jobId));
       setEtapa(4);
     } catch(e) { setErro(e.message); }
