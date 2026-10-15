@@ -134,12 +134,13 @@ app.post('/api/jobs/:id/gerar', async (req, res) => {
     // Aceita dados editados pelo usuário
     if (req.body && req.body.dados) {
       dadosFinal = req.body.dados;
-        const meta = lerMeta(req.params.id);
-        const isLavadora = meta?.equipamentoId === 'termodesinfectora';
-        const campos = isLavadora
-          ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'f0']
-          : ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'p_min', 'p_max', 'p_media', 'f0'];
+      const meta = lerMeta(req.params.id);
+      const isLavadora = meta?.equipamentoId === 'termodesinfectora';
+      const campos = isLavadora
+        ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'f0']
+        : ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'p_min', 'p_max', 'p_media', 'f0'];
 
+      if (Array.isArray(dadosFinal.estudos)) {
         dadosFinal.estudos.forEach((e, idx) => {
           const n = idx + 1;
           const temF0 = !!(e.f0 && e.f0 !== '-' && e.f0 !== '');
