@@ -56,16 +56,16 @@ const CAMPOS = {
   aprovador1_resp: { origem: 'xlsx', celula: 'C12' },
   aprovador1_depto: { origem: 'xlsx', celula: 'E12' },
   
-  aprovador2_nome: { origem: 'xlsx', celula: 'A13' },
-  aprovador2_resp: { origem: 'xlsx', celula: 'C13' },
-  aprovador2_depto: { origem: 'xlsx', celula: 'E13' },
+  aprovador2_nome: { origem: 'xlsx', celula: 'A13', opcional: true },
+  aprovador2_resp: { origem: 'xlsx', celula: 'C13', opcional: true },
+  aprovador2_depto: { origem: 'xlsx', celula: 'E13', opcional: true },
   
-  aprovador3_nome: { origem: 'xlsx', celula: 'A14' },
-  aprovador3_resp: { origem: 'xlsx', celula: 'C14' },
-  aprovador3_depto: { origem: 'xlsx', celula: 'E14' },
+  aprovador3_nome: { origem: 'xlsx', celula: 'A14', opcional: true },
+  aprovador3_resp: { origem: 'xlsx', celula: 'C14', opcional: true },
+  aprovador3_depto: { origem: 'xlsx', celula: 'E14', opcional: true },
 
   // ---- Comentários (A99) ------------------------------------------------------
-  comentarios: { origem: 'xlsx', celula: 'A99' },
+  comentarios: { origem: 'xlsx', celula: 'A99', opcional: true },
 
   // ---- Campos Manuais (Certificados, Indicadores) -----------------------------
   calibracao_validador: { origem: 'manual', rotulo: 'Cert. Sistema Validador' },
@@ -196,8 +196,10 @@ function rotuloConfere(ficha, celula, esperado) {
 function buscarNaFicha(ficha, regra, avisos, tag) {
   if (regra.celula) {
     const c = celulaDaFicha(ficha, regra.celula);
-    if (!c) {
-      avisos.push(`{${tag}}: a célula ${regra.celula} está vazia na ficha.`);
+    if (!c || c.valor === null || c.valor === undefined || String(c.valor).trim() === '') {
+      if (!regra.opcional) {
+        avisos.push(`{${tag}}: a célula ${regra.celula} está vazia na ficha.`);
+      }
       return '';
     }
     if (regra.rotuloEsperado) {
@@ -215,14 +217,18 @@ function buscarNaFicha(ficha, regra, avisos, tag) {
     const alvo = normalizar(regra.rotulo);
     const rotulo = ficha.grade.filter((c) => normalizar(c.valor) === alvo)[(regra.ocorrencia || 1) - 1];
     if (!rotulo) {
-      avisos.push(`{${tag}}: rótulo "${regra.rotulo}" não encontrado na ficha.`);
+      if (!regra.opcional) {
+        avisos.push(`{${tag}}: rótulo "${regra.rotulo}" não encontrado na ficha.`);
+      }
       return '';
     }
     const viz = ficha.grade
       .filter((c) => c.aba === rotulo.aba && c.linha === rotulo.linha && c.coluna > rotulo.coluna)
       .sort((a, b) => a.coluna - b.coluna)[0];
-    if (!viz) {
-      avisos.push(`{${tag}}: rótulo "${regra.rotulo}" achado, mas sem valor à direita.`);
+    if (!viz || viz.valor === null || viz.valor === undefined || String(viz.valor).trim() === '') {
+      if (!regra.opcional) {
+        avisos.push(`{${tag}}: rótulo "${regra.rotulo}" achado, mas sem valor à direita.`);
+      }
       return '';
     }
     return valorParaTexto(viz.valor);
@@ -502,11 +508,21 @@ function montarEstudos(tabelas, pdfs, avisos) {
       }
 
       if (!pdf.matriz.length && !pdf.estatisticasGlobais?.temperatura.media) {
-        avisos.push(`Estudo ${numero} (${pdf.nome}): não encontrei matriz nem resumo global no PDF.`);
+        if (pdf.tipoRelatorio === 'trend' || /gr[áa]fico/i.test(pdf.nome)) {
+          avisos.push(`Estudo ${numero} (${pdf.nome}): arquivo de gráfico (Trend Report) sem tabela de temperaturas. Os campos foram preenchidos com '-' e podem ser informados na Pré-visualização.`);
+        } else {
+          avisos.push(`Estudo ${numero} (${pdf.nome}): não encontrei matriz nem resumo global no PDF.`);
+        }
       } else if (!est?.temperatura.media) {
         avisos.push(`Estudo ${numero} (${pdf.nome}): nenhuma linha atingiu ${tempSetPoint}°C e sem resumo.`);
       }
     }
+
+    const formatTemp = (val) => {
+      if (val === null || val === undefined || Number.isNaN(val) || val === '') return '-';
+      const f = formatar(val);
+      return f ? `${f}ºC` : '-';
+    };
 
     lista.push({
       numero,
@@ -516,10 +532,10 @@ function montarEstudos(tabelas, pdfs, avisos) {
       data_ts: base.data_ts,
       tipo: base.tipo || (pdf ? descobrirTipoPeloNome(pdf.nome) : ''),
       resultado: base.resultado || '',
-      t_min: formatar(est?.temperatura.min),
-      t_max: formatar(est?.temperatura.max),
-      t_media: formatar(est?.temperatura.media),
-      p_min: formatar(est?.pressao?.min, 2),
+      t_min: formatTemp(est?.temperatura?.min),
+      t_max: formatTemp(est?.temperatura?.max),
+      t_media: formatTemp(est?.temperatura?.media),
+      p_min: formatar(est?.pressao?.min, 2) || '-',
       p_max: formatar(est?.pressao?.max, 2) || '-',
       p_media: formatar(est?.pressao?.media, 2) || '-',
       f0: est?.f0 !== undefined && est?.f0 !== null ? formatar(est.f0, 2) + ' minutos' : '-',
@@ -642,10 +658,10 @@ function montarDados({ ficha, pdfs, manuais = {} }) {
       }
       // Se for temperatura e não tiver valor, também coloca "-"
       if (['t_min', 't_max', 't_media'].includes(campo)) {
-        if (val === '') {
+        if (val === '' || val === '-') {
           val = '-';
-        } else {
-          val = val + ' °C';
+        } else if (!val.includes('°C') && !val.includes('ºC')) {
+          val = val + 'ºC';
         }
       }
 

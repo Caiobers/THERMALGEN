@@ -77,7 +77,6 @@ function extrairEstatisticasRegex(textoTotal, tituloPagina) {
     return result;
   }
   
-  console.log(`\n[PDF EXTRAÇÃO - FALHA] Não encontrou a seção de estatísticas para: ${tituloPagina}`);
   return result;
 }
 
@@ -125,7 +124,15 @@ async function lerPdf(caminho) {
   const matriz = extrairMatriz(linhasTexto);
   const estatisticasGlobais = extrairEstatisticasGlobais(r.text);
   
-  return { paginas: r.numpages, linhasTexto, matriz, estatisticasGlobais };
+  const isTrendReport = /trend\s*report/i.test(r.text) || /gr[áa]fico\s*(geral|do\s*gr[áa]fico)/i.test(r.text);
+  
+  return { 
+    paginas: r.numpages, 
+    linhasTexto, 
+    matriz, 
+    estatisticasGlobais,
+    tipoRelatorio: isTrendReport ? 'trend' : 'statistics'
+  };
 }
 
 module.exports = { lerPdf, MATRIZ };

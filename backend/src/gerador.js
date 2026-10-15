@@ -4,6 +4,7 @@
 const fs = require('fs');
 const PizZip = require('pizzip');
 const Docxtemplater = require('docxtemplater');
+const { normalizarFontesZip } = require('./normalizar_fontes');
 
 function explicarErro(erro) {
   const lista = erro?.properties?.errors;
@@ -49,7 +50,11 @@ function gerarRelatorio(caminhoTemplate, dados) {
     throw new Error(explicarErro(erro));
   }
 
-  const buffer = doc.getZip().generate({ type: 'nodebuffer', compression: 'DEFLATE' });
+  // Garante que TODOS os valores inseridos e tabelas fiquem rigorosamente em Arial 10
+  const zipFinal = doc.getZip();
+  normalizarFontesZip(zipFinal);
+
+  const buffer = zipFinal.generate({ type: 'nodebuffer', compression: 'DEFLATE' });
   return buffer;
 }
 

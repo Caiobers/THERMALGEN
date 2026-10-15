@@ -134,6 +134,21 @@ app.post('/api/jobs/:id/gerar', async (req, res) => {
     // Aceita dados editados pelo usuário
     if (req.body && req.body.dados) {
       dadosFinal = req.body.dados;
+      if (Array.isArray(dadosFinal.estudos)) {
+        dadosFinal.estudos.forEach((e, idx) => {
+          const n = idx + 1;
+          const temF0 = !!(e.f0 && e.f0 !== '-' && e.f0 !== '');
+          e.tem_f0 = temF0;
+          e.sem_f0 = !temF0;
+          dadosFinal[`estudo${n}_tem_f0`] = temF0;
+          dadosFinal[`estudo${n}_sem_f0`] = !temF0;
+          for (const campo of ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'p_min', 'p_max', 'p_media', 'f0']) {
+            if (e[campo] !== undefined) {
+              dadosFinal[`estudo${n}_${campo}`] = e[campo];
+            }
+          }
+        });
+      }
     }
 
     const meta = lerMeta(req.params.id);

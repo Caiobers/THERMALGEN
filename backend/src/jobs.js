@@ -50,7 +50,9 @@ async function processarJob(id) {
       pdfs.push({ 
         nome: arq.nome, 
         matriz: r.matriz, 
-        estatisticasGlobais: r.estatisticasGlobais 
+        estatisticasGlobais: r.estatisticasGlobais,
+        tipoRelatorio: r.tipoRelatorio,
+        linhasTexto: r.linhasTexto
       });
       bruto.pdfs.push({
         arquivo: arq.nome,

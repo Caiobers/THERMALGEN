@@ -123,6 +123,7 @@ const CAMPOS_TABELA = [
   ['resultado','Resultado'], 
   ['t_min','T. Mín (°C)'], ['t_max','T. Máx (°C)'], ['t_media','T. Média (°C)'],
   ['p_min','P. Mín (Bar)'], ['p_max','P. Máx (Bar)'], ['p_media','P. Média (Bar)'],
+  ['f0', 'Letalidade (A0 / F0)'],
 ];
 
 function PreviewPanel({ jobId, dados, avisos, editando, onChangeDados }) {
@@ -414,7 +415,12 @@ export default function StepperWizard({ equipamento, onVoltar }) {
           <DropzoneWizard titulo="Ficha de Ensaio (Excel)" descricao="Dados do cliente, programas e equipamento" extensao=".xlsx" icone={FileSpreadsheet} arquivos={ficha} onChange={setFicha} />
         )}
         {etapa === 1 && (
-          <DropzoneWizard titulo="Estudos de Temperatura (PDFs)" descricao="Arraste para reordenar — a ordem define o número do estudo no relatório" extensao=".pdf" icone={FileText} multiplo max={60} arquivos={estudos} onChange={setEstudos} />
+          <div className="space-y-3">
+            <DropzoneWizard titulo="Estudos de Temperatura (PDFs)" descricao="Arraste para reordenar — a ordem define o número do estudo no relatório" extensao=".pdf" icone={FileText} multiplo max={60} arquivos={estudos} onChange={setEstudos} />
+            <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3.5 text-xs text-blue-700 leading-relaxed">
+              <strong>💡 Dica sobre relatórios de estudos (XValHP):</strong> Para leitura automática de temperaturas e letalidade A0, anexe os arquivos de <strong>Relatório de Estatísticas (Statistics Report)</strong>. Arquivos de curvas/gráficos (<strong>Trend Report / Gráficos</strong>) contêm apenas imagens visuais das curvas (podem ser anexados no Anexo A). Caso anexe apenas os gráficos aqui, preencha as temperaturas diretamente na tabela de Pré-visualização.
+            </div>
+          </div>
         )}
         {etapa === 2 && (
           <DropzoneWizard titulo="Anexo A (Word)" descricao="Gráficos e imagens do equipamento" extensao=".docx" icone={FileType2} arquivos={anexoA} onChange={setAnexoA} />
