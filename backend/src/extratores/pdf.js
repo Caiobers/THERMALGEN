@@ -153,8 +153,30 @@ function extrairEstatisticasGlobais(textoTotal) {
   };
 }
 
+function render_page(pageData) {
+  return pageData
+    .getTextContent({ normalizeWhitespace: false, disableCombineTextItems: false })
+    .then(function (textContent) {
+      let lastY,
+        text = '';
+      for (const item of textContent.items) {
+        if (lastY == item.transform[5] || !lastY) {
+          text += (text && !text.endsWith(' ') ? ' ' : '') + item.str;
+        } else {
+          text += '\n' + item.str;
+        }
+        lastY = item.transform[5];
+      }
+      return text;
+    });
+}
+
 async function lerPdf(caminho) {
-  const r = await pdfParse(fs.readFileSync(caminho));
+  const buf = fs.readFileSync(caminho);
+  const dataBuffer = new Uint8Array(buf.length);
+  buf.copy(dataBuffer);
+
+  const r = await pdfParse(dataBuffer, { pagerender: render_page });
   const linhasTexto = r.text
     .split(/\r?\n/)
     .map((l) => l.trim())
