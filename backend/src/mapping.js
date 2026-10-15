@@ -468,7 +468,7 @@ function descobrirTipoPeloNome(nome) {
   return r ? r.tipo : ESTUDOS.tipoPadrao;
 }
 
-function montarEstudos(tabelas, pdfs, avisos) {
+function montarEstudos(tabelas, pdfs, avisos, equipamentoId) {
   const tabelaEstudos = tabelas.estudos;
   const total = Math.max(tabelaEstudos.length, pdfs.length);
   const lista = [];
@@ -524,7 +524,7 @@ function montarEstudos(tabelas, pdfs, avisos) {
       return f ? `${f}ºC` : '-';
     };
 
-    lista.push({
+    const item = {
       numero,
       arquivo: pdf?.nome || '',
       programa: base.programa || '',
@@ -535,19 +535,25 @@ function montarEstudos(tabelas, pdfs, avisos) {
       t_min: formatTemp(est?.temperatura?.min),
       t_max: formatTemp(est?.temperatura?.max),
       t_media: formatTemp(est?.temperatura?.media),
-      p_min: formatar(est?.pressao?.min, 2) || '-',
-      p_max: formatar(est?.pressao?.max, 2) || '-',
-      p_media: formatar(est?.pressao?.media, 2) || '-',
       f0: est?.f0 !== undefined && est?.f0 !== null ? formatar(est.f0, 2) + ' minutos' : '-',
       tem_f0: est?.f0 !== undefined && est?.f0 !== null,
       sem_f0: !(est?.f0 !== undefined && est?.f0 !== null),
-    });
+    };
+
+    // Campos de pressão são exclusivos da Autoclave (não aplicáveis para Lavadora)
+    if (equipamentoId !== 'termodesinfectora') {
+      item.p_min = formatar(est?.pressao?.min, 2) || '-';
+      item.p_max = formatar(est?.pressao?.max, 2) || '-';
+      item.p_media = formatar(est?.pressao?.media, 2) || '-';
+    }
+
+    lista.push(item);
   }
   return lista;
 }
 
 // ---- Função principal -------------------------------------------------------
-function montarDados({ ficha, pdfs, manuais = {} }) {
+function montarDados({ ficha, pdfs, manuais = {}, equipamentoId }) {
   const avisos = [];
   const fichaIdx = ficha ? indexarFicha(ficha) : null;
   const formato = detectarFormatoFicha(fichaIdx);
@@ -566,10 +572,20 @@ function montarDados({ ficha, pdfs, manuais = {} }) {
     }
   }
 
-  const ctx = { ficha: fichaIdx, pdfs, manuais, tabelas };
+  const ctx = { ficha: fichaIdx, pdfs, manuais, tabelas, equipamentoId };
   const dados = {};
 
   for (const [tag, regra] of Object.entries(CAMPOS)) {
+    // Filtra campos específicos por equipamento
+    if (equipamentoId === 'termodesinfectora') {
+      // Lavadora não tem transdutor de pressão nem indicadores biológicos/químicos de autoclave
+      if (tag === 'calibracao_transdutor') continue;
+      if (tag.startsWith('indicador_micro_') || tag.startsWith('integrador_quimico_')) continue;
+    } else if (equipamentoId === 'autoclave') {
+      // Autoclave não tem indicadores de limpeza nem detergentes de lavadora
+      if (tag.startsWith('indicador_limpeza') || tag.startsWith('detergente_')) continue;
+    }
+
     if (dadosFichaCodigos && (tag in dadosFichaCodigos.campos)) {
       dados[tag] = dadosFichaCodigos.campos[tag];
     } else {
@@ -615,7 +631,7 @@ function montarDados({ ficha, pdfs, manuais = {} }) {
   });
 
   // Estudos
-  const estudos = montarEstudos(tabelas, pdfs, avisos);
+  const estudos = montarEstudos(tabelas, pdfs, avisos, equipamentoId);
   const tipoIs = (e, t) => normalizar(e.tipo) === t;
   dados.estudos = estudos;
   dados.estudos_vazio = estudos.filter((e) => tipoIs(e, 'vazio'));
@@ -636,12 +652,14 @@ function montarDados({ ficha, pdfs, manuais = {} }) {
   adicionarAprovador('aprovador2_nome', 'aprovador2_resp', 'aprovador2_depto');
   adicionarAprovador('aprovador3_nome', 'aprovador3_resp', 'aprovador3_depto');
 
-
-
   // Tags soltas: {estudo1_t_min} ... {estudo60_f0}
+  const camposEstudo = equipamentoId === 'termodesinfectora'
+    ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'f0']
+    : ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'p_min', 'p_max', 'p_media', 'f0'];
+
   for (let n = 1; n <= 60; n++) {
     const e = estudos[n - 1] || {};
-    for (const campo of ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'p_min', 'p_max', 'p_media', 'f0']) {
+    for (const campo of camposEstudo) {
       let val = e[campo] ?? '';
       
       // Se for pressão e estiver vazio, coloca "-"
@@ -677,9 +695,18 @@ function montarDados({ ficha, pdfs, manuais = {} }) {
 }
 
 // Campos que a pessoa digita na tela (origem 'manual')
-const camposManuais = () =>
+const camposManuais = (equipamentoId) =>
   Object.entries(CAMPOS)
-    .filter(([, r]) => r.origem === 'manual')
+    .filter(([tag, r]) => {
+      if (r.origem !== 'manual') return false;
+      if (equipamentoId === 'termodesinfectora') {
+        if (tag === 'calibracao_transdutor') return false;
+        if (tag.startsWith('indicador_micro_') || tag.startsWith('integrador_quimico_')) return false;
+      } else if (equipamentoId === 'autoclave') {
+        if (tag.startsWith('indicador_limpeza') || tag.startsWith('detergente_')) return false;
+      }
+      return true;
+    })
     .map(([tag, r]) => ({ tag, rotulo: r.rotulo }));
 
 module.exports = { CAMPOS, TABELAS, ESTUDOS, montarDados, camposManuais };

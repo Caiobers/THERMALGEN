@@ -65,7 +65,12 @@ async function processarJob(id) {
     }
   }
 
-  const { dados, avisos: avisosMapa } = montarDados({ ficha, pdfs, manuais: meta.manuais || {} });
+  const { dados, avisos: avisosMapa } = montarDados({
+    ficha,
+    pdfs,
+    manuais: meta.manuais || {},
+    equipamentoId: meta.equipamentoId,
+  });
   avisos.push(...avisosMapa);
 
   // O Anexo A agora é processado via Python COM diretamente no Word gerado (ver server.js)

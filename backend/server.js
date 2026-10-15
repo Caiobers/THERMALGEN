@@ -72,7 +72,7 @@ app.get('/api/template/tags', (req, res) => {
 });
 
 // Campos que a pessoa digita na tela (origem 'manual' no mapping.js)
-app.get('/api/manuais', (req, res) => res.json({ campos: camposManuais() }));
+app.get('/api/manuais', (req, res) => res.json({ campos: camposManuais(req.query?.equipamentoId) }));
 
 // 1) Receber arquivos (pode vir sem nenhum: gera relatório em branco)
 app.post('/api/jobs', criarPastaDoJob, (req, res) => {
@@ -134,7 +134,12 @@ app.post('/api/jobs/:id/gerar', async (req, res) => {
     // Aceita dados editados pelo usuário
     if (req.body && req.body.dados) {
       dadosFinal = req.body.dados;
-      if (Array.isArray(dadosFinal.estudos)) {
+        const meta = lerMeta(req.params.id);
+        const isLavadora = meta?.equipamentoId === 'termodesinfectora';
+        const campos = isLavadora
+          ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'f0']
+          : ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'p_min', 'p_max', 'p_media', 'f0'];
+
         dadosFinal.estudos.forEach((e, idx) => {
           const n = idx + 1;
           const temF0 = !!(e.f0 && e.f0 !== '-' && e.f0 !== '');
@@ -142,7 +147,7 @@ app.post('/api/jobs/:id/gerar', async (req, res) => {
           e.sem_f0 = !temF0;
           dadosFinal[`estudo${n}_tem_f0`] = temF0;
           dadosFinal[`estudo${n}_sem_f0`] = !temF0;
-          for (const campo of ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'p_min', 'p_max', 'p_media', 'f0']) {
+          for (const campo of campos) {
             if (e[campo] !== undefined) {
               dadosFinal[`estudo${n}_${campo}`] = e[campo];
             }

@@ -118,17 +118,45 @@ function DropzoneWizard({ titulo, descricao, extensao, icone: Icone, multiplo = 
 }
 
 // ── Painel de Dados / Preview ─────────────────────────────────────────────────
-const CAMPOS_TABELA = [
-  ['numero','Nº'], ['programa','Programa'], ['data','Data'], ['tipo','Tipo'],
-  ['resultado','Resultado'], 
-  ['t_min','T. Mín (°C)'], ['t_max','T. Máx (°C)'], ['t_media','T. Média (°C)'],
-  ['p_min','P. Mín (Bar)'], ['p_max','P. Máx (Bar)'], ['p_media','P. Média (Bar)'],
-  ['f0', 'Letalidade (A0 / F0)'],
-];
-
-function PreviewPanel({ jobId, dados, avisos, editando, onChangeDados }) {
+function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeDados }) {
   const [modo, setModo] = useState('campos');
-  const simples = Object.entries(dados).filter(([k,v]) => typeof v !== 'object' && !/^estudo\d+_/.test(k));
+  const isLavadora = equipamentoId === 'termodesinfectora';
+
+  const colunas = isLavadora
+    ? [
+        ['numero', 'Nº'],
+        ['programa', 'Programa'],
+        ['data', 'Data'],
+        ['tipo', 'Tipo'],
+        ['resultado', 'Resultado'],
+        ['t_min', 'T. Mín (°C)'],
+        ['t_max', 'T. Máx (°C)'],
+        ['t_media', 'T. Média (°C)'],
+        ['f0', 'Letalidade (A0)'],
+      ]
+    : [
+        ['numero', 'Nº'],
+        ['programa', 'Programa'],
+        ['data', 'Data'],
+        ['tipo', 'Tipo'],
+        ['resultado', 'Resultado'],
+        ['t_min', 'T. Mín (°C)'],
+        ['t_max', 'T. Máx (°C)'],
+        ['t_media', 'T. Média (°C)'],
+        ['p_min', 'P. Mín (Bar)'],
+        ['p_max', 'P. Máx (Bar)'],
+        ['p_media', 'P. Média (Bar)'],
+        ['f0', 'Letalidade (F0)'],
+      ];
+
+  const simples = Object.entries(dados).filter(([k, v]) => {
+    if (typeof v === 'object' || /^estudo\d+_/.test(k)) return false;
+    if (isLavadora) {
+      if (k === 'calibracao_transdutor' || k.startsWith('p_') || k.includes('pressao')) return false;
+    }
+    return true;
+  });
+
   const estudos = dados.estudos || [];
   const programas = dados.programas || [];
 
@@ -207,12 +235,12 @@ function PreviewPanel({ jobId, dados, avisos, editando, onChangeDados }) {
               <div className="overflow-x-auto">
                 <table className="w-full whitespace-nowrap text-sm">
                   <thead className="border-b border-slate-100 bg-white text-xs uppercase tracking-wide text-slate-400">
-                    <tr>{CAMPOS_TABELA.map(([,r]) => <th key={r} className="px-4 py-2.5">{r}</th>)}</tr>
+                    <tr>{colunas.map(([,r]) => <th key={r} className="px-4 py-2.5">{r}</th>)}</tr>
                   </thead>
                   <tbody className="divide-y divide-slate-50">
                     {estudos.map((e,i) => (
                       <tr key={i} className="hover:bg-slate-50/80 transition-colors">
-                        {CAMPOS_TABELA.map(([k]) => (
+                        {colunas.map(([k]) => (
                           <td key={k} className="px-4 py-2">
                             {editando ? (
                               <input value={e[k]||''} onChange={ev => upEstudo(i,k,ev.target.value)}
@@ -260,8 +288,8 @@ export default function StepperWizard({ equipamento, onVoltar }) {
   const [concluido, setConcluido] = useState(false);
 
   useEffect(() => {
-    buscarCamposManuais().then(r => setCamposManuais(r.campos)).catch(()=>{});
-  }, []);
+    buscarCamposManuais(equipamento?.id).then(r => setCamposManuais(r.campos)).catch(()=>{});
+  }, [equipamento?.id]);
 
   async function processarEIrParaPreview() {
     setErro('');
@@ -444,7 +472,10 @@ export default function StepperWizard({ equipamento, onVoltar }) {
         )}
         {etapa === 4 && resultado && (
           <PreviewPanel
-            jobId={jobId} dados={resultado.dados} avisos={resultado.avisos}
+            jobId={jobId}
+            equipamentoId={equipamento?.id}
+            dados={resultado.dados}
+            avisos={resultado.avisos}
             editando={editando}
             onChangeDados={nd => setResultado({ ...resultado, dados: nd })}
           />

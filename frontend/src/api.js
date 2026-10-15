@@ -25,4 +25,5 @@ export const gerarRelatorio = async (jobId, dados = null) => {
   return resposta(await fetch(`/api/jobs/${jobId}/gerar`, req));
 };
 export const buscarTagsDoTemplate = async () => resposta(await fetch('/api/template/tags'));
-export const buscarCamposManuais = async () => resposta(await fetch('/api/manuais'));
+export const buscarCamposManuais = async (equipamentoId) =>
+  resposta(await fetch(`/api/manuais${equipamentoId ? `?equipamentoId=${equipamentoId}` : ''}`));
