@@ -42,41 +42,69 @@ function extrairMatriz(linhasTexto) {
   return linhas;
 }
 
-function extrairEstatisticasRegex(textoTotal, tituloPagina) {
+function extrairEstatisticasRegex(textoTotal, tipo) {
   const result = { min: null, max: null, media: null };
   const textoLimpo = textoTotal.replace(/\r?\n/g, ' ');
-  
-  // Tenta formato Autoclave ("Análise global dos dados")
-  let regexSecao = new RegExp(tituloPagina.replace('Estatisticas', 'Estat[íi]sticas') + '.*?Análise global dos dados(.*)', 'i');
-  let matchSecao = textoLimpo.match(regexSecao);
-  
-  if (matchSecao) {
-    const bloco = matchSecao[1];
+
+  // 1. Tenta formato Autoclave ("Análise global dos dados")
+  const regexAuto = new RegExp(`(?:Relat[óo]rio\\s+de\\s+Estat[íi]sticas?\\s*-\\s*)?${tipo}.*?An[áa]lise\\s+global\\s+dos\\s+dados(.*)`, 'i');
+  const matchAuto = textoLimpo.match(regexAuto);
+  if (matchAuto) {
+    const bloco = matchAuto[1];
     const mMin = bloco.match(/m[íi]n[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i);
     const mMax = bloco.match(/m[áa]x[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i);
     const mMedia = bloco.match(/m[ée]dia[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i);
     if (mMin) result.min = parseFloat(mMin[1].replace(',', '.'));
     if (mMax) result.max = parseFloat(mMax[1].replace(',', '.'));
     if (mMedia) result.media = parseFloat(mMedia[1].replace(',', '.'));
-    return result;
+    if (result.media !== null) return result;
   }
-  
-  // Tenta formato Lavadora ("Advanced Statistics :")
-  // Lavadora title is "Statistic's name: Relatório de estatisticas - Temperatura"
-  regexSecao = new RegExp("Statistic's name:.*?" + tituloPagina.replace('Estatisticas', 'estatisticas') + '.*?Advanced Statistics\\s*:(.*)', 'i');
-  matchSecao = textoLimpo.match(regexSecao);
-  
-  if (matchSecao) {
-    const bloco = matchSecao[1];
+
+  // 2. Tenta formato Lavadora / XValHP ("Statistic's name: ... Advanced Statistics :")
+  // Aceita "Estatisticas", "Estatiticas", "Estatísticas", etc.
+  const regexLav = new RegExp(`Statistic's name:.*?${tipo}.*?Advanced Statistics\\s*:(.*?)(?=Statistic's name:|$)`, 'i');
+  const matchLav = textoLimpo.match(regexLav);
+  if (matchLav) {
+    const bloco = matchLav[1];
     const mMin = bloco.match(/Min\(min\).*?:\s*(-?\d+(?:[.,]\d+)?)/i);
     const mMax = bloco.match(/Max\(max\).*?:\s*(-?\d+(?:[.,]\d+)?)/i);
     const mMedia = bloco.match(/Overall Mean\s*:\s*(-?\d+(?:[.,]\d+)?)/i);
     if (mMin) result.min = parseFloat(mMin[1].replace(',', '.'));
     if (mMax) result.max = parseFloat(mMax[1].replace(',', '.'));
     if (mMedia) result.media = parseFloat(mMedia[1].replace(',', '.'));
-    return result;
+    if (result.media !== null) return result;
   }
-  
+
+  // 3. Fallback: Se tiver "Statistic's name: ... ${tipo}", busca tabela de resumo de sensores (Min / Max / Avg)
+  const regexSecao = new RegExp(`Statistic's name:.*?${tipo}(.*?)(?=Statistic's name:|$)`, 'i');
+  const matchSecao = textoLimpo.match(regexSecao);
+  if (matchSecao) {
+    const bloco = matchSecao[1];
+    const mMinRow = bloco.match(/\bMin\s+([\d,\.\s]+?)(?=\bMax\b)/i);
+    const mMaxRow = bloco.match(/\bMax\s+([\d,\.\s]+?)(?=\bDelta\b)/i);
+    const mAvgRow = bloco.match(/\bAvg\s+([\d,\.\s]+?)(?=\bStDev\b)/i);
+
+    if (mMinRow && mMaxRow && mAvgRow) {
+      const parseNums = (str) =>
+        str
+          .trim()
+          .split(/\s+/)
+          .map((n) => parseFloat(n.replace(',', '.')))
+          .filter((n) => !isNaN(n));
+      const mins = parseNums(mMinRow[1]);
+      const maxs = parseNums(mMaxRow[1]);
+      const avgs = parseNums(mAvgRow[1]);
+
+      if (mins.length && maxs.length && avgs.length) {
+        result.min = Math.min(...mins);
+        result.max = Math.max(...maxs);
+        result.media = avgs.reduce((a, b) => a + b, 0) / avgs.length;
+        result.media = Math.round(result.media * 1000) / 1000;
+        return result;
+      }
+    }
+  }
+
   return result;
 }
 
@@ -89,28 +117,38 @@ function extrairLetalidadeMinima(textoTotal) {
     return parseFloat(mAuto[1].replace(',', '.'));
   }
 
-  // Formato Lavadora
-  const regexSecao = /Statistic's name:\s*Relatório de A0(.*?)(?=Statistic's name:|$)/i;
-  const matchSecao = textoLimpo.match(regexSecao);
+  // Formato Lavadora / XValHP:
+  // 1. Prioriza seção dedicada com nome de Letalidade / A0
+  const regexSecaoA0 = /Statistic's name:\s*(?:Letalidade\s*A\s*0|Relat[óo]rio\s+de\s+A\s*0|\bA\s*0\b)(.*?)(?=Statistic's name:|$)/i;
+  const matchA0 = textoLimpo.match(regexSecaoA0);
+  const blocoAlvo = matchA0 ? matchA0[1] : textoLimpo;
 
-  if (matchSecao) {
-    const bloco = matchSecao[1];
-    const matchFAcc = bloco.match(/F Acc\.\s+([\d,\.\s]+)/i);
-    if (matchFAcc) {
-      const numbers = matchFAcc[1].trim().split(/\s+/).map(n => parseFloat(n.replace(',', '.')));
-      const validNumbers = numbers.filter(n => !isNaN(n));
-      if (validNumbers.length > 0) {
-        return Math.min(...validNumbers);
-      }
+  const matchFAcc = blocoAlvo.match(/F\s*Acc\.?\s+([\d,\.\s]+)/i);
+  if (matchFAcc) {
+    const numbers = matchFAcc[1].trim().split(/\s+/).map((n) => parseFloat(n.replace(',', '.')));
+    const validNumbers = numbers.filter((n) => !isNaN(n));
+    if (validNumbers.length > 0) {
+      return Math.min(...validNumbers);
     }
   }
+
+  // Fallback: se não achou no bloco específico, tenta qualquer "F Acc." no texto
+  const fallbackFAcc = textoLimpo.match(/F\s*Acc\.?\s+([\d,\.\s]+)/i);
+  if (fallbackFAcc) {
+    const numbers = fallbackFAcc[1].trim().split(/\s+/).map((n) => parseFloat(n.replace(',', '.')));
+    const validNumbers = numbers.filter((n) => !isNaN(n));
+    if (validNumbers.length > 0) {
+      return Math.min(...validNumbers);
+    }
+  }
+
   return null;
 }
 
 function extrairEstatisticasGlobais(textoTotal) {
   return {
-    temperatura: extrairEstatisticasRegex(textoTotal, 'Relatório de Estatisticas - Temperatura'),
-    pressao: extrairEstatisticasRegex(textoTotal, 'Relatório de Estatisticas - Pressão'),
+    temperatura: extrairEstatisticasRegex(textoTotal, 'Temperatura'),
+    pressao: extrairEstatisticasRegex(textoTotal, 'Press[ãa]o'),
     letalidade: extrairLetalidadeMinima(textoTotal)
   };
 }
@@ -135,4 +173,4 @@ async function lerPdf(caminho) {
   };
 }
 
-module.exports = { lerPdf, MATRIZ };
+module.exports = { lerPdf, MATRIZ, extrairEstatisticasGlobais };
