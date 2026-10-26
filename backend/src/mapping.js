@@ -652,6 +652,15 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId }) {
   adicionarAprovador('aprovador2_nome', 'aprovador2_resp', 'aprovador2_depto');
   adicionarAprovador('aprovador3_nome', 'aprovador3_resp', 'aprovador3_depto');
 
+  // Garante pelo menos um bloco para manter a caixa de assinatura visível se não houver dados
+  if (dados.aprovadores.length === 0) {
+    dados.aprovadores.push({
+      nome: '',
+      resp: '',
+      depto: '',
+    });
+  }
+
   // Tags soltas: {estudo1_t_min} ... {estudo60_f0}
   const camposEstudo = equipamentoId === 'termodesinfectora'
     ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'f0']

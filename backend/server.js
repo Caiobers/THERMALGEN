@@ -166,22 +166,22 @@ app.post('/api/jobs/:id/gerar', async (req, res) => {
     const arquivoDestino = path.join(cfg.PASTA_SAIDA, `${req.params.id}.docx`);
     fs.writeFileSync(arquivoDestino, buffer);
 
-    if (meta.anexoA) {
-      const { exec } = require('child_process');
+    if (meta.anexoA && fs.existsSync(meta.anexoA.caminho)) {
+      const { execFile } = require('child_process');
       const scriptPy = path.join(__dirname, 'src', 'extratores', 'mesclar_anexo.py');
       try {
         await new Promise((resolve) => {
-          exec(`python "${scriptPy}" "${arquivoDestino}" "${meta.anexoA.caminho}"`, (error, stdout, stderr) => {
+          execFile('python', [scriptPy, arquivoDestino, meta.anexoA.caminho], (error, stdout, stderr) => {
             if (error) {
-              console.error("Falha ao injetar Anexo A com Python COM:", stdout, stderr);
+              console.error('Falha ao mesclar Anexo A:', error, stdout, stderr);
             } else {
-              console.log("Anexo A injetado com sucesso via Python COM.", stdout);
+              console.log('Anexo A mesclado com sucesso:', stdout ? stdout.trim() : '');
             }
             resolve();
           });
         });
       } catch (e) {
-        console.error("Erro inesperado executando Python COM:", e.message);
+        console.error('Erro inesperado mesclando Anexo A:', e.message);
       }
     }
 

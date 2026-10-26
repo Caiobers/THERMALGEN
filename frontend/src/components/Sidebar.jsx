@@ -1,7 +1,5 @@
-import { useState } from 'react';
 import {
-  FlaskConical, Home, Monitor, History, Settings,
-  Tags, ChevronRight, Sparkles
+  FlaskConical, Home, Monitor, History, ChevronRight
 } from 'lucide-react';
 
 const NAV_ITEMS = [
@@ -42,25 +40,6 @@ export default function Sidebar({ aba, onTrocar }) {
           </button>
         ))}
       </nav>
-
-      {/* Configurações no rodapé */}
-      <div className="border-t border-white/5 px-2 py-3">
-        <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-600">Configurações</p>
-        <button
-          onClick={() => onTrocar('tags')}
-          className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all ${
-            aba === 'tags' ? 'bg-white/10 text-white' : 'text-slate-500 hover:bg-white/5 hover:text-slate-300'
-          }`}
-        >
-          <Tags size={16} className="text-slate-500" />
-          Campos do template
-        </button>
-
-        <div className="mx-1 mt-3 rounded-xl bg-white/[0.03] border border-white/5 p-3 text-xs leading-relaxed text-slate-500">
-          <p className="mb-1 font-semibold text-slate-400">Template ativo</p>
-          <span className="text-indigo-400 font-medium">Relatório Completo Esterilização</span>
-        </div>
-      </div>
     </aside>
   );
 }
