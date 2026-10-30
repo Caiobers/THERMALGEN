@@ -171,6 +171,80 @@ function render_page(pageData) {
     });
 }
 
+function parseValSuite(texto) {
+  const isValSuite = /ValSuite/i.test(texto);
+  if (!isValSuite) return null;
+
+  // 1. Texto da Seção
+  const mSecao = texto.match(/Texto da Se[çc][ãa]o:\s*([^\n\r]+)/i);
+  const secaoTexto = mSecao ? mSecao[1].trim() : '';
+
+  // 2. Marcadores de Tempo
+  const marcadores = {};
+  const blocoMarcadores = texto.match(/Relat[óo]rio marcador de tempo[\s\S]*?(?=Nome:\s*Relat[óo]rio|An[áa]lise global dos dados|$)/i);
+  if (blocoMarcadores) {
+    const regexLinhaMarc = /(?:Descri[çc][ãa]o|Marca de Tempo \d+)\s*([\s\S]*?)(\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}:\d{2})((?:\d+\.)?\d{2}:\d{2}:\d{2})/g;
+    let m;
+    while ((m = regexLinhaMarc.exec(blocoMarcadores[0])) !== null) {
+      const nomeLimpo = m[1].replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+      if (nomeLimpo && !nomeLimpo.startsWith('Gerado por')) {
+        marcadores[nomeLimpo] = {
+          dataHora: m[2].trim(),
+          intervalo: m[3] ? m[3].trim() : null
+        };
+      }
+    }
+  }
+
+  // 3. Sub-seções de estatísticas
+  const subSecoes = [];
+  const regexSub = /Nome:\s*Relat[óo]rio de Estat[íi]sticas\s*-\s*([^\n\r]+)([\s\S]*?)(?=Nome:\s*Relat[óo]rio de Estat[íi]sticas|Gerado por ValSuite Pro|$)/gi;
+  let match;
+  while ((match = regexSub.exec(texto)) !== null) {
+    const nomeSub = match[1].trim();
+    const corpoSub = match[2];
+    const mGlobal = corpoSub.match(/An[áa]lise global dos dados[\s\S]*?m[íi]n[^0-9-]*?(-?\d+(?:[.,]\d+)?)[\s\S]*?m[áa]x[^0-9-]*?(-?\d+(?:[.,]\d+)?)[\s\S]*?m[ée]dia[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i);
+    if (mGlobal) {
+      subSecoes.push({
+        nome: nomeSub,
+        min: parseFloat(mGlobal[1].replace(',', '.')),
+        max: parseFloat(mGlobal[2].replace(',', '.')),
+        media: parseFloat(mGlobal[3].replace(',', '.'))
+      });
+    }
+  }
+
+  // 4. Global geral
+  let globalGeral = { min: null, max: null, media: null };
+  const mGlobalGeral = texto.match(/An[áa]lise global dos dados[\s\S]*?m[íi]n[^0-9-]*?(-?\d+(?:[.,]\d+)?)[\s\S]*?m[áa]x[^0-9-]*?(-?\d+(?:[.,]\d+)?)[\s\S]*?m[ée]dia[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i);
+  if (mGlobalGeral) {
+    globalGeral = {
+      min: parseFloat(mGlobalGeral[1].replace(',', '.')),
+      max: parseFloat(mGlobalGeral[2].replace(',', '.')),
+      media: parseFloat(mGlobalGeral[3].replace(',', '.'))
+    };
+  }
+
+  // 5. Sensores
+  const sensores = [];
+  const regexSens = /TA\s*-\s*(\d+)\s*-\s*CH\s*\d+/g;
+  let mSens;
+  while ((mSens = regexSens.exec(texto)) !== null) {
+    if (!sensores.includes(mSens[1])) {
+      sensores.push(mSens[1]);
+    }
+  }
+
+  return {
+    isValSuite: true,
+    secaoTexto,
+    marcadores,
+    subSecoes,
+    globalGeral,
+    sensores
+  };
+}
+
 async function lerPdf(caminho) {
   const buf = fs.readFileSync(caminho);
   const dataBuffer = new Uint8Array(buf.length);
@@ -182,17 +256,27 @@ async function lerPdf(caminho) {
     .map((l) => l.trim())
     .filter(Boolean);
   const matriz = extrairMatriz(linhasTexto);
-  const estatisticasGlobais = extrairEstatisticasGlobais(r.text);
+  let estatisticasGlobais = extrairEstatisticasGlobais(r.text);
   
-  const isTrendReport = /trend\s*report/i.test(r.text) || /gr[áa]fico\s*(geral|do\s*gr[áa]fico)/i.test(r.text);
+  const valsuite = parseValSuite(r.text);
+  if (valsuite && valsuite.globalGeral && valsuite.globalGeral.media !== null) {
+    estatisticasGlobais.temperatura = valsuite.globalGeral;
+  }
+
+  let isTrendReport = /trend\s*report/i.test(r.text) || /gr[áa]fico\s*(geral|do\s*gr[áa]fico)/i.test(r.text);
+  // Se for ValSuite e tiver estatísticas globais ou sub-seções, é um relatório de estatísticas (não descartar como gráfico simples)
+  if (valsuite && (valsuite.globalGeral.media !== null || valsuite.subSecoes.length > 0)) {
+    isTrendReport = false;
+  }
   
   return { 
     paginas: r.numpages, 
     linhasTexto, 
     matriz, 
     estatisticasGlobais,
+    valsuite,
     tipoRelatorio: isTrendReport ? 'trend' : 'statistics'
   };
 }
 
-module.exports = { lerPdf, MATRIZ, extrairEstatisticasGlobais };
+module.exports = { lerPdf, MATRIZ, extrairEstatisticasGlobais, parseValSuite };

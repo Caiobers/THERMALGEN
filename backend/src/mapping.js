@@ -47,6 +47,10 @@ const CAMPOS = {
   elaborador_departamento:     { origem: 'fixo', valor: 'Relatório' },
   elaborador_responsabilidade: { origem: 'fixo', valor: 'Elaboração' },
 
+  revisor_ltl_nome:             { origem: 'fixo', valor: 'Thiago Gomes' },
+  revisor_ltl_depto:            { origem: 'fixo', valor: 'Qualidade' },
+  revisor_ltl_resp:             { origem: 'fixo', valor: 'Revisão' },
+
   // ---- 5.1 Condições ambientais ------------------------------------------------
   ambiente_temperatura: { origem: 'xlsx', celula: 'C24', rotuloEsperado: 'Temperatura ambiente (°C)', sufixo: ' °C' },
   ambiente_umidade:     { origem: 'xlsx', celula: 'C25', rotuloEsperado: 'Umidade relativa (%)', sufixo: ' % UR' },
@@ -71,6 +75,11 @@ const CAMPOS = {
   calibracao_validador: { origem: 'manual', rotulo: 'Cert. Sistema Validador' },
   calibracao_sensores:  { origem: 'manual', rotulo: 'Cert. Sensores' },
   calibracao_transdutor:{ origem: 'manual', rotulo: 'Cert. Transdutor' },
+
+  sistema_validador:        { origem: 'manual', rotulo: 'Sistema Validador', padrao: 'Ellab / E-Val Pro' },
+  certificado_validador:    { origem: 'manual', rotulo: 'Certificado Validador' },
+  sensores_utilizados:      { origem: 'manual', rotulo: 'Sensores Utilizados' },
+  criterios_aceitacao_texto:{ origem: 'manual', rotulo: 'Critérios de Aceitação' },
 
   indicador_micro_fabricante: { origem: 'manual', rotulo: 'Ind. Micro - Fabricante' },
   indicador_micro_modelo:     { origem: 'manual', rotulo: 'Ind. Micro - Modelo' },
@@ -160,6 +169,42 @@ function letraParaNumero(letra) {
 function formatar(numero, casas = ESTUDOS.casasDecimais) {
   if (numero === null || numero === undefined || Number.isNaN(numero)) return '';
   return Number(numero).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: Math.max(casas, 3) });
+}
+
+function formatarIntervalo(intervaloStr) {
+  if (!intervaloStr) return '';
+  const m = intervaloStr.match(/(?:(\d+)\.)?(\d{1,2}):(\d{2}):(\d{2})/);
+  if (!m) return intervaloStr;
+  const dias = m[1] ? parseInt(m[1], 10) : 0;
+  const horas = parseInt(m[2], 10);
+  const minutos = parseInt(m[3], 10);
+  const segundos = parseInt(m[4], 10);
+
+  const partes = [];
+  if (dias > 0) partes.push(`${dias} dia${dias > 1 ? 's' : ''}`);
+  if (horas > 0) partes.push(`${horas} hora${horas > 1 ? 's' : ''}`);
+  if (minutos > 0) partes.push(`${minutos} minuto${minutos > 1 ? 's' : ''}`);
+  if (segundos > 0) partes.push(`${segundos} segundo${segundos > 1 ? 's' : ''}`);
+
+  if (partes.length === 0) return '0 segundos';
+  if (partes.length === 1) return partes[0];
+  return partes.slice(0, -1).join(', ') + ' e ' + partes[partes.length - 1];
+}
+
+function formatarDataHoraValSuite(dataHoraStr) {
+  if (!dataHoraStr) return '';
+  const m = dataHoraStr.match(/(\d{2}\/\d{2}\/\d{4})\s+(\d{2}):(\d{2}):(\d{2})/);
+  if (!m) return dataHoraStr;
+  return `${m[1]} - ${m[2]}h${m[3]}min${m[4]}s`;
+}
+
+function acharMarcador(marcadores, regexOuTermo) {
+  if (!marcadores) return null;
+  const reg = typeof regexOuTermo === 'string' ? new RegExp(regexOuTermo, 'i') : regexOuTermo;
+  for (const [k, v] of Object.entries(marcadores)) {
+    if (reg.test(k)) return v;
+  }
+  return null;
 }
 
 // Valor do Excel -> texto. Inteiros sem separador de milhar (nº de série, ano).
@@ -540,8 +585,15 @@ function montarEstudos(tabelas, pdfs, avisos, equipamentoId) {
       sem_f0: !(est?.f0 !== undefined && est?.f0 !== null),
     };
 
-    // Campos de pressão são exclusivos da Autoclave (não aplicáveis para Lavadora)
-    if (equipamentoId !== 'termodesinfectora') {
+    // Lethality (F0/A0) não se aplica a Câmaras
+    if (equipamentoId === 'camara') {
+      item.f0 = '-';
+      item.tem_f0 = false;
+      item.sem_f0 = true;
+    }
+
+    // Campos de pressão são exclusivos da Autoclave (não aplicáveis para Lavadora nem Câmara)
+    if (equipamentoId === 'autoclave') {
       item.p_min = formatar(est?.pressao?.min, 2) || '-';
       item.p_max = formatar(est?.pressao?.max, 2) || '-';
       item.p_media = formatar(est?.pressao?.media, 2) || '-';
@@ -581,9 +633,15 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId }) {
       // Lavadora não tem transdutor de pressão nem indicadores biológicos/químicos de autoclave
       if (tag === 'calibracao_transdutor') continue;
       if (tag.startsWith('indicador_micro_') || tag.startsWith('integrador_quimico_')) continue;
+      if (['sistema_validador', 'certificado_validador', 'sensores_utilizados', 'criterios_aceitacao_texto'].includes(tag)) continue;
     } else if (equipamentoId === 'autoclave') {
       // Autoclave não tem indicadores de limpeza nem detergentes de lavadora
       if (tag.startsWith('indicador_limpeza') || tag.startsWith('detergente_')) continue;
+      if (['sistema_validador', 'certificado_validador', 'sensores_utilizados', 'criterios_aceitacao_texto'].includes(tag)) continue;
+    } else if (equipamentoId === 'camara') {
+      // Câmara não tem transdutor nem indicadores de autoclave/lavadora
+      if (tag === 'calibracao_transdutor' || tag === 'calibracao_validador' || tag === 'calibracao_sensores') continue;
+      if (tag.startsWith('indicador_') || tag.startsWith('integrador_') || tag.startsWith('detergente_')) continue;
     }
 
     if (dadosFichaCodigos && (tag in dadosFichaCodigos.campos)) {
@@ -652,19 +710,165 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId }) {
   adicionarAprovador('aprovador2_nome', 'aprovador2_resp', 'aprovador2_depto');
   adicionarAprovador('aprovador3_nome', 'aprovador3_resp', 'aprovador3_depto');
 
-  // Garante pelo menos um bloco para manter a caixa de assinatura visível se não houver dados
-  if (dados.aprovadores.length === 0) {
-    dados.aprovadores.push({
-      nome: '',
-      resp: '',
-      depto: '',
+  // Ajustes e estruturação específicos para CÂMARAS
+  if (equipamentoId === 'camara') {
+    // 1. Programação do equipamento qualificado
+    const nomesProg = tabelas.programas.map((p) => p.nome).filter((n) => n && n !== 'N/C');
+    dados.programa_nome = nomesProg.length ? nomesProg.join(' / ') : 'N/A';
+
+    const tempsProg = tabelas.programas.map((p) => p.temperatura).filter(Boolean);
+    dados.programa_temperatura = tempsProg.length ? tempsProg.join(' / ') : '-';
+
+    dados.programa_tempo_exposicao = tabelas.programas[0]?.tempo_exposicao || '24 horas';
+
+    // 2. Critérios de aceitação
+    if (!dados.criterios_aceitacao_texto) {
+      const celCrit = celulaDaFicha(fichaIdx, 'C39');
+      const critRaw = celCrit?.valor ? valorParaTexto(celCrit.valor) : '';
+      if (/140.*160.*170.*190/i.test(critRaw)) {
+        dados.criterios_aceitacao_texto =
+          'Temperatura máxima ≤ 160,0°C\nTemperatura mínima ≥ 140,0°C\n\nTemperatura máxima ≤ 190,0°C\nTemperatura mínima ≥ 170,0°C';
+      } else if (critRaw) {
+        dados.criterios_aceitacao_texto = critRaw;
+      } else {
+        dados.criterios_aceitacao_texto = '-';
+      }
+    }
+
+    // 3. Sistema validador e sensores
+    if (!dados.sistema_validador) {
+      const fab = celulaDaFicha(fichaIdx, 'C41')?.valor || 'Ellab';
+      const mod = celulaDaFicha(fichaIdx, 'C42')?.valor || 'E-Val Pro';
+      dados.sistema_validador = `${fab} / ${mod}`;
+    }
+
+    if (!dados.sensores_utilizados) {
+      const todosSensores = [];
+      pdfs.forEach((p) => {
+        if (p.valsuite?.sensores) {
+          p.valsuite.sensores.forEach((s) => {
+            if (!todosSensores.includes(s)) todosSensores.push(s);
+          });
+        }
+      });
+      if (todosSensores.length) {
+        dados.sensores_utilizados =
+          todosSensores.length === 1
+            ? todosSensores[0]
+            : todosSensores.slice(0, -1).join(', ') + ' e ' + todosSensores[todosSensores.length - 1];
+      } else {
+        dados.sensores_utilizados = '-';
+      }
+    }
+
+    // 4. Montar estudos 24h, abertura de porta e queda de energia
+    dados.estudos_24h = [];
+    dados.tem_abertura_porta = false;
+    dados.tem_queda_energia = false;
+
+    let setpointPadrao = '180°C';
+
+    pdfs.forEach((pdf, idx) => {
+      const v = pdf.valsuite;
+      const secNome = v?.secaoTexto || pdf.nome || '';
+      const baseEst = tabelas.estudos[idx] || {};
+
+      const mSp = secNome.match(/(\d+)\s*°?C/i);
+      const setpointAtual = mSp ? `${mSp[1]}°C` : (tempsProg[idx] || setpointPadrao);
+      if (mSp) setpointPadrao = `${mSp[1]}°C`;
+
+      if (/abertura/i.test(secNome)) {
+        dados.tem_abertura_porta = true;
+        dados.ap_setpoint = setpointAtual;
+        dados.ap_inicio = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /in[íi]cio/i)?.dataHora || v?.dataInicio);
+        dados.ap_abertura = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /abertura/i)?.dataHora);
+        dados.ap_primeiro_fora = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /primeiro.*sair|1[ºo].*sair/i)?.dataHora);
+        dados.ap_fechamento = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /fechamento/i)?.dataHora);
+        dados.ap_ultimo_retorno = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /[úu]ltimo.*retorn/i)?.dataHora);
+        dados.ap_fim = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /fim|final/i)?.dataHora || v?.dataFim);
+
+        const sub1 = v?.subSecoes?.find((s) => /in[íi]cio.*abertura/i.test(s.nome)) || v?.subSecoes?.[0];
+        const sub2 = v?.subSecoes?.find((s) => /abertura.*fechamento/i.test(s.nome)) || v?.subSecoes?.[1];
+        const sub3 = v?.subSecoes?.find((s) => /estabilizado/i.test(s.nome)) || v?.subSecoes?.[2];
+
+        dados.ap_fase1_min = formatar(sub1?.min);
+        dados.ap_fase1_max = formatar(sub1?.max);
+        dados.ap_fase1_media = formatar(sub1?.media);
+
+        dados.ap_fase2_min = formatar(sub2?.min);
+        dados.ap_fase2_max = formatar(sub2?.max);
+        dados.ap_fase2_media = formatar(sub2?.media);
+
+        dados.ap_fase3_min = formatar(sub3?.min);
+        dados.ap_fase3_max = formatar(sub3?.max);
+        dados.ap_fase3_media = formatar(sub3?.media);
+
+        dados.ap_tempo_retorno = formatarIntervalo(acharMarcador(v?.marcadores, /[úu]ltimo.*retorn/i)?.intervalo);
+
+        if (dados.estudos[idx]) {
+          dados.estudos[idx].programa = `Simulação de abertura de porta (${setpointAtual})`;
+          if (!dados.estudos[idx].tipo) dados.estudos[idx].tipo = baseEst.tipo || 'Carga vidrarias';
+        }
+      } else if (/queda/i.test(secNome)) {
+        dados.tem_queda_energia = true;
+        dados.qe_setpoint = setpointAtual;
+        dados.qe_inicio = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /in[íi]cio/i)?.dataHora || v?.dataInicio);
+        dados.qe_queda = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /queda/i)?.dataHora);
+        dados.qe_primeiro_fora = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /primeiro.*sair|1[ºo].*sair/i)?.dataHora);
+        dados.qe_restabelecimento = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /restabelecimento/i)?.dataHora);
+        dados.qe_ultimo_retorno = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /[úu]ltimo.*retorn/i)?.dataHora);
+        dados.qe_fim = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /fim|final/i)?.dataHora || v?.dataFim);
+
+        const sub1 = v?.subSecoes?.find((s) => /in[íi]cio.*queda/i.test(s.nome)) || v?.subSecoes?.[0];
+        const sub2 = v?.subSecoes?.find((s) => /queda.*restabelecimento/i.test(s.nome)) || v?.subSecoes?.[1];
+        const sub3 = v?.subSecoes?.find((s) => /estabilizado/i.test(s.nome)) || v?.subSecoes?.[2];
+
+        dados.qe_fase1_min = formatar(sub1?.min);
+        dados.qe_fase1_max = formatar(sub1?.max);
+        dados.qe_fase1_media = formatar(sub1?.media);
+
+        dados.qe_fase2_min = formatar(sub2?.min);
+        dados.qe_fase2_max = formatar(sub2?.max);
+        dados.qe_fase2_media = formatar(sub2?.media);
+
+        dados.qe_fase3_min = formatar(sub3?.min);
+        dados.qe_fase3_max = formatar(sub3?.max);
+        dados.qe_fase3_media = formatar(sub3?.media);
+
+        dados.qe_tempo_retorno = formatarIntervalo(acharMarcador(v?.marcadores, /[úu]ltimo.*retorn/i)?.intervalo);
+        dados.qe_tempo_sem_energia = formatarIntervalo(acharMarcador(v?.marcadores, /primeiro.*sair|1[ºo].*sair/i)?.intervalo);
+
+        if (dados.estudos[idx]) {
+          dados.estudos[idx].programa = `Simulação de queda de energia (${setpointAtual})`;
+          if (!dados.estudos[idx].tipo) dados.estudos[idx].tipo = baseEst.tipo || 'Carga vidrarias';
+        }
+      } else {
+        const tipoEst = baseEst.tipo || (secNome.toLowerCase().includes('vazio') ? 'vazio' : 'carga');
+        dados.estudos_24h.push({
+          tipo: tipoEst,
+          setpoint: setpointAtual,
+          inicio: formatarDataHoraValSuite(acharMarcador(v?.marcadores, /in[íi]cio/i)?.dataHora || v?.dataInicio),
+          fim: formatarDataHoraValSuite(acharMarcador(v?.marcadores, /fim|final/i)?.dataHora || v?.dataFim),
+          t_min: formatar(v?.globalGeral?.min ?? pdf.estatisticasGlobais?.temperatura?.min),
+          t_max: formatar(v?.globalGeral?.max ?? pdf.estatisticasGlobais?.temperatura?.max),
+          t_media: formatar(v?.globalGeral?.media ?? pdf.estatisticasGlobais?.temperatura?.media),
+        });
+
+        if (dados.estudos[idx]) {
+          dados.estudos[idx].programa = `Estudo de 24h - ${setpointAtual}`;
+          if (!dados.estudos[idx].tipo) dados.estudos[idx].tipo = baseEst.tipo || 'Carga vidrarias';
+        }
+      }
     });
   }
 
   // Tags soltas: {estudo1_t_min} ... {estudo60_f0}
-  const camposEstudo = equipamentoId === 'termodesinfectora'
-    ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'f0']
-    : ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'p_min', 'p_max', 'p_media', 'f0'];
+  const camposEstudo =
+    equipamentoId === 'termodesinfectora'
+      ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'f0']
+      : equipamentoId === 'camara'
+      ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media']
+      : ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'p_min', 'p_max', 'p_media', 'f0'];
 
   for (let n = 1; n <= 60; n++) {
     const e = estudos[n - 1] || {};
@@ -711,11 +915,16 @@ const camposManuais = (equipamentoId) =>
       if (equipamentoId === 'termodesinfectora') {
         if (tag === 'calibracao_transdutor') return false;
         if (tag.startsWith('indicador_micro_') || tag.startsWith('integrador_quimico_')) return false;
+        if (['sistema_validador', 'certificado_validador', 'sensores_utilizados', 'criterios_aceitacao_texto'].includes(tag)) return false;
       } else if (equipamentoId === 'autoclave') {
         if (tag.startsWith('indicador_limpeza') || tag.startsWith('detergente_')) return false;
+        if (['sistema_validador', 'certificado_validador', 'sensores_utilizados', 'criterios_aceitacao_texto'].includes(tag)) return false;
+      } else if (equipamentoId === 'camara') {
+        if (tag === 'calibracao_transdutor' || tag === 'calibracao_validador' || tag === 'calibracao_sensores') return false;
+        if (tag.startsWith('indicador_') || tag.startsWith('integrador_') || tag.startsWith('detergente_')) return false;
       }
       return true;
     })
-    .map(([tag, r]) => ({ tag, rotulo: r.rotulo }));
+    .map(([tag, r]) => ({ tag, rotulo: r.rotulo, padrao: r.padrao }));
 
 module.exports = { CAMPOS, TABELAS, ESTUDOS, montarDados, camposManuais };

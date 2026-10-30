@@ -136,8 +136,11 @@ app.post('/api/jobs/:id/gerar', async (req, res) => {
       dadosFinal = req.body.dados;
       const meta = lerMeta(req.params.id);
       const isLavadora = meta?.equipamentoId === 'termodesinfectora';
+      const isCamara = meta?.equipamentoId === 'camara';
       const campos = isLavadora
         ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'f0']
+        : isCamara
+        ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media']
         : ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'p_min', 'p_max', 'p_media', 'f0'];
 
       if (Array.isArray(dadosFinal.estudos)) {
