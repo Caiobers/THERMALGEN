@@ -121,8 +121,20 @@ function DropzoneWizard({ titulo, descricao, extensao, icone: Icone, multiplo = 
 function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeDados }) {
   const [modo, setModo] = useState('campos');
   const isLavadora = equipamentoId === 'termodesinfectora';
+  const isCamara = equipamentoId === 'camara';
 
-  const colunas = isLavadora
+  const colunas = isCamara
+    ? [
+        ['numero', 'Nº'],
+        ['programa', 'Programa'],
+        ['data', 'Data'],
+        ['tipo', 'Tipo'],
+        ['resultado', 'Resultado'],
+        ['t_min', 'T. Mín (°C)'],
+        ['t_max', 'T. Máx (°C)'],
+        ['t_media', 'T. Média (°C)'],
+      ]
+    : isLavadora
     ? [
         ['numero', 'Nº'],
         ['programa', 'Programa'],
@@ -154,6 +166,19 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
     if (isLavadora) {
       if (k === 'calibracao_transdutor' || k.startsWith('p_') || k.includes('pressao')) return false;
     }
+    if (isCamara) {
+      if (
+        k === 'calibracao_transdutor' ||
+        k === 'calibracao_validador' ||
+        k === 'calibracao_sensores' ||
+        k.startsWith('p_') ||
+        k.includes('pressao') ||
+        k.includes('f0') ||
+        k.startsWith('ap_') ||
+        k.startsWith('qe_') ||
+        k.startsWith('tem_')
+      ) return false;
+    }
     return true;
   });
 
@@ -163,6 +188,11 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
   const upSimples = (k, v) => onChangeDados({ ...dados, [k]: v });
   const upEstudo = (i, k, v) => { const n=[...estudos]; n[i]={...n[i],[k]:v}; onChangeDados({...dados,estudos:n}); };
   const upProg = (i, k, v) => { const n=[...programas]; n[i]={...n[i],[k]:v}; onChangeDados({...dados,programas:n}); };
+  const up24h = (i, k, v) => {
+    const n = [...(dados.estudos_24h || [])];
+    n[i] = { ...n[i], [k]: v };
+    onChangeDados({ ...dados, estudos_24h: n });
+  };
 
   return (
     <div className="space-y-5">
@@ -250,6 +280,278 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                             )}
                           </td>
                         ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Câmaras: Estudos de 24h */}
+          {isCamara && dados.estudos_24h && dados.estudos_24h.length > 0 && (
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              <div className="border-b border-slate-100 bg-slate-50 px-4 py-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Estudos de Distribuição Térmica 24h ({dados.estudos_24h.length})
+                </h4>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full whitespace-nowrap text-sm">
+                  <thead className="border-b border-slate-100 bg-white text-xs uppercase tracking-wide text-slate-400">
+                    <tr>
+                      <th className="px-4 py-2.5 text-left">Condição / Carga</th>
+                      <th className="px-4 py-2.5 text-left">Setpoint</th>
+                      <th className="px-4 py-2.5 text-left">Data/Hora Início</th>
+                      <th className="px-4 py-2.5 text-left">Data/Hora Fim</th>
+                      <th className="px-4 py-2.5 text-left">T. Mín (°C)</th>
+                      <th className="px-4 py-2.5 text-left">T. Máx (°C)</th>
+                      <th className="px-4 py-2.5 text-left">T. Média (°C)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-50">
+                    {dados.estudos_24h.map((e24, i) => (
+                      <tr key={i} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="px-4 py-2">
+                          {editando ? (
+                            <input value={e24.tipo || ''} onChange={ev => up24h(i, 'tipo', ev.target.value)}
+                              className="w-full min-w-[90px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400" />
+                          ) : (
+                            <span className="font-medium text-slate-700 capitalize">{e24.tipo || 'Carga'}</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2">
+                          {editando ? (
+                            <input value={e24.setpoint || ''} onChange={ev => up24h(i, 'setpoint', ev.target.value)}
+                              className="w-full min-w-[70px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400" />
+                          ) : (
+                            e24.setpoint || '—'
+                          )}
+                        </td>
+                        <td className="px-4 py-2">
+                          {editando ? (
+                            <input value={e24.inicio || ''} onChange={ev => up24h(i, 'inicio', ev.target.value)}
+                              className="w-full min-w-[140px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400" />
+                          ) : (
+                            e24.inicio || '—'
+                          )}
+                        </td>
+                        <td className="px-4 py-2">
+                          {editando ? (
+                            <input value={e24.fim || ''} onChange={ev => up24h(i, 'fim', ev.target.value)}
+                              className="w-full min-w-[140px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400" />
+                          ) : (
+                            e24.fim || '—'
+                          )}
+                        </td>
+                        <td className="px-4 py-2">
+                          {editando ? (
+                            <input value={e24.t_min || ''} onChange={ev => up24h(i, 't_min', ev.target.value)}
+                              className="w-full min-w-[70px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400" />
+                          ) : (
+                            e24.t_min || '—'
+                          )}
+                        </td>
+                        <td className="px-4 py-2">
+                          {editando ? (
+                            <input value={e24.t_max || ''} onChange={ev => up24h(i, 't_max', ev.target.value)}
+                              className="w-full min-w-[70px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400" />
+                          ) : (
+                            e24.t_max || '—'
+                          )}
+                        </td>
+                        <td className="px-4 py-2">
+                          {editando ? (
+                            <input value={e24.t_media || ''} onChange={ev => up24h(i, 't_media', ev.target.value)}
+                              className="w-full min-w-[70px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400" />
+                          ) : (
+                            e24.t_media || '—'
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Câmaras: Abertura de Porta */}
+          {isCamara && dados.tem_abertura_porta && (
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm space-y-4 p-5">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-800">Simulação de Abertura de Porta</h4>
+                  <p className="text-xs text-slate-500">Recuperação térmica pós-abertura de porta</p>
+                </div>
+                <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
+                  Retorno: {dados.ap_tempo_retorno || '—'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {[
+                  ['ap_setpoint', 'Setpoint'],
+                  ['ap_tempo_retorno', 'Tempo de Retorno'],
+                  ['ap_inicio', 'Início do Estudo'],
+                  ['ap_abertura', 'Abertura da Porta'],
+                  ['ap_primeiro_fora', '1º Sensor Fora'],
+                  ['ap_fechamento', 'Fechamento da Porta'],
+                  ['ap_ultimo_retorno', 'Último a Retornar'],
+                  ['ap_fim', 'Fim do Estudo'],
+                ].map(([k, label]) => (
+                  <div key={k} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
+                    <span className="block text-[11px] font-medium text-slate-400">{label}</span>
+                    {editando ? (
+                      <input
+                        value={dados[k] || ''}
+                        onChange={e => upSimples(k, e.target.value)}
+                        className="mt-1 w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs outline-none focus:border-indigo-400"
+                      />
+                    ) : (
+                      <span className="text-xs font-semibold text-slate-700">{dados[k] || '—'}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-slate-100">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-500 border-b border-slate-100">
+                    <tr>
+                      <th className="px-3 py-2 text-left">Fase do Ensaio</th>
+                      <th className="px-3 py-2 text-left">Mínima (°C)</th>
+                      <th className="px-3 py-2 text-left">Máxima (°C)</th>
+                      <th className="px-3 py-2 text-left">Média (°C)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {[
+                      ['Fase 1: Antes da Abertura', 'ap_fase1_min', 'ap_fase1_max', 'ap_fase1_media'],
+                      ['Fase 2: Porta Aberta', 'ap_fase2_min', 'ap_fase2_max', 'ap_fase2_media'],
+                      ['Fase 3: Estabilizado', 'ap_fase3_min', 'ap_fase3_max', 'ap_fase3_media'],
+                    ].map(([faseNome, minK, maxK, medK]) => (
+                      <tr key={faseNome}>
+                        <td className="px-3 py-2 font-medium text-slate-700">{faseNome}</td>
+                        <td className="px-3 py-2">
+                          {editando ? (
+                            <input value={dados[minK] || ''} onChange={e => upSimples(minK, e.target.value)}
+                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-indigo-400" />
+                          ) : (
+                            dados[minK] || '—'
+                          )}
+                        </td>
+                        <td className="px-3 py-2">
+                          {editando ? (
+                            <input value={dados[maxK] || ''} onChange={e => upSimples(maxK, e.target.value)}
+                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-indigo-400" />
+                          ) : (
+                            dados[maxK] || '—'
+                          )}
+                        </td>
+                        <td className="px-3 py-2">
+                          {editando ? (
+                            <input value={dados[medK] || ''} onChange={e => upSimples(medK, e.target.value)}
+                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-indigo-400" />
+                          ) : (
+                            dados[medK] || '—'
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Câmaras: Queda de Energia */}
+          {isCamara && dados.tem_queda_energia && (
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm space-y-4 p-5">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-800">Simulação de Queda de Energia</h4>
+                  <p className="text-xs text-slate-500">Inércia térmica e recuperação pós-restabelecimento</p>
+                </div>
+                <div className="flex gap-2">
+                  <span className="rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700">
+                    Inércia: {dados.qe_tempo_sem_energia || '—'}
+                  </span>
+                  <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
+                    Retorno: {dados.qe_tempo_retorno || '—'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {[
+                  ['qe_setpoint', 'Setpoint'],
+                  ['qe_tempo_sem_energia', 'Tempo sem energia (Inércia)'],
+                  ['qe_tempo_retorno', 'Tempo de Retorno'],
+                  ['qe_inicio', 'Início do Estudo'],
+                  ['qe_queda', 'Queda de Energia'],
+                  ['qe_primeiro_fora', '1º Sensor Fora'],
+                  ['qe_restabelecimento', 'Restabelecimento'],
+                  ['qe_ultimo_retorno', 'Último a Retornar'],
+                  ['qe_fim', 'Fim do Estudo'],
+                ].map(([k, label]) => (
+                  <div key={k} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
+                    <span className="block text-[11px] font-medium text-slate-400">{label}</span>
+                    {editando ? (
+                      <input
+                        value={dados[k] || ''}
+                        onChange={e => upSimples(k, e.target.value)}
+                        className="mt-1 w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs outline-none focus:border-indigo-400"
+                      />
+                    ) : (
+                      <span className="text-xs font-semibold text-slate-700">{dados[k] || '—'}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-slate-100">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-500 border-b border-slate-100">
+                    <tr>
+                      <th className="px-3 py-2 text-left">Fase do Ensaio</th>
+                      <th className="px-3 py-2 text-left">Mínima (°C)</th>
+                      <th className="px-3 py-2 text-left">Máxima (°C)</th>
+                      <th className="px-3 py-2 text-left">Média (°C)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {[
+                      ['Fase 1: Antes da Queda', 'qe_fase1_min', 'qe_fase1_max', 'qe_fase1_media'],
+                      ['Fase 2: Sem Energia', 'qe_fase2_min', 'qe_fase2_max', 'qe_fase2_media'],
+                      ['Fase 3: Estabilizado', 'qe_fase3_min', 'qe_fase3_max', 'qe_fase3_media'],
+                    ].map(([faseNome, minK, maxK, medK]) => (
+                      <tr key={faseNome}>
+                        <td className="px-3 py-2 font-medium text-slate-700">{faseNome}</td>
+                        <td className="px-3 py-2">
+                          {editando ? (
+                            <input value={dados[minK] || ''} onChange={e => upSimples(minK, e.target.value)}
+                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-indigo-400" />
+                          ) : (
+                            dados[minK] || '—'
+                          )}
+                        </td>
+                        <td className="px-3 py-2">
+                          {editando ? (
+                            <input value={dados[maxK] || ''} onChange={e => upSimples(maxK, e.target.value)}
+                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-indigo-400" />
+                          ) : (
+                            dados[maxK] || '—'
+                          )}
+                        </td>
+                        <td className="px-3 py-2">
+                          {editando ? (
+                            <input value={dados[medK] || ''} onChange={e => upSimples(medK, e.target.value)}
+                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-indigo-400" />
+                          ) : (
+                            dados[medK] || '—'
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -446,7 +748,11 @@ export default function StepperWizard({ equipamento, onVoltar }) {
           <div className="space-y-3">
             <DropzoneWizard titulo="Estudos de Temperatura (PDFs)" descricao="Arraste para reordenar — a ordem define o número do estudo no relatório" extensao=".pdf" icone={FileText} multiplo max={60} arquivos={estudos} onChange={setEstudos} />
             <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3.5 text-xs text-blue-700 leading-relaxed">
-              <strong>💡 Dica sobre relatórios de estudos (XValHP):</strong> Para leitura automática de temperaturas e letalidade A0, anexe os arquivos de <strong>Relatório de Estatísticas (Statistics Report)</strong>. Arquivos de curvas/gráficos (<strong>Trend Report / Gráficos</strong>) contêm apenas imagens visuais das curvas (podem ser anexados no Anexo A). Caso anexe apenas os gráficos aqui, preencha as temperaturas diretamente na tabela de Pré-visualização.
+              {equipamento?.id === 'camara' ? (
+                <><strong>💡 Dica para Câmaras Térmicas e Estufas (ValSuite):</strong> Anexe os relatórios de estatísticas com curvas e marcadores (ex: arquivos da pasta <em>Gráficos</em> do ValSuite). O ThermalGen extrairá automaticamente os marcadores de tempo de Abertura de Porta, Queda de Energia e os estudos de 24 horas.</>
+              ) : (
+                <><strong>💡 Dica sobre relatórios de estudos (XValHP):</strong> Para leitura automática de temperaturas e letalidade A0, anexe os arquivos de <strong>Relatório de Estatísticas (Statistics Report)</strong>. Arquivos de curvas/gráficos (<strong>Trend Report / Gráficos</strong>) contêm apenas imagens visuais das curvas (podem ser anexados no Anexo A). Caso anexe apenas os gráficos aqui, preencha as temperaturas diretamente na tabela de Pré-visualização.</>
+              )}
             </div>
           </div>
         )}

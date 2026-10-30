@@ -19,13 +19,13 @@ const EQUIPAMENTOS = [
   },
   {
     id: 'camara',
-    nome: 'Câmara Térmica',
-    descricao: 'Controle e estabilidade de temperatura ambiente',
+    nome: 'Câmara Térmica / Estufa',
+    descricao: 'Controle e estabilidade térmica (Câmaras, Estufas, Freezers)',
     icone: Thermometer,
     cor: 'from-amber-500 to-orange-600',
     fundo: 'bg-amber-50',
     borda: 'border-amber-100',
-    status: 'em_construcao',
+    status: 'ativo',
     termoBusca: 'Câmara',
   },
   {
