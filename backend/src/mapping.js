@@ -107,6 +107,15 @@ const CAMPOS = {
   detergente_multi_fabricante: { origem: 'manual', rotulo: 'Det. Multi - Fabricante' },
   detergente_multi_lote:       { origem: 'manual', rotulo: 'Det. Multi - Lote' },
   detergente_multi_validade:   { origem: 'manual', rotulo: 'Det. Multi - Validade' },
+
+  // ---- Campos Manuais (Lavadora Ultrassônica) ----------------------------------
+  material_lavado:       { origem: 'manual', rotulo: 'Material Lavado', padrao: 'Mista' },
+  soil_test_fabricante:  { origem: 'manual', rotulo: 'Soil Test - Fabricante', padrao: 'Steris' },
+  soil_test_lote:        { origem: 'manual', rotulo: 'Soil Test - Lote', padrao: '13183528' },
+  soil_test_validade:    { origem: 'manual', rotulo: 'Soil Test - Validade', padrao: '01/04/2027' },
+  sono_check_fabricante: { origem: 'manual', rotulo: 'Sono Check - Fabricante', padrao: 'Matachana' },
+  sono_check_lote:       { origem: 'manual', rotulo: 'Sono Check - Lote', padrao: '30825' },
+  sono_check_validade:   { origem: 'manual', rotulo: 'Sono Check - Validade', padrao: '31/01/2027' },
 };
 
 // =============================================================================
@@ -486,9 +495,14 @@ function periodoDoEnsaio(estudos) {
 function resolverCampo(tag, regra, ctx, avisos) {
   let valor = '';
   switch (regra.origem) {
-    case 'xlsx':
-      if (ctx.ficha) valor = buscarNaFicha(ctx.ficha, regra, avisos, tag);
+    case 'xlsx': {
+      let r = regra;
+      if (ctx.customMapeamento && ctx.customMapeamento[tag]) {
+        r = { ...regra, celula: String(ctx.customMapeamento[tag]).toUpperCase().trim(), rotuloEsperado: null };
+      }
+      if (ctx.ficha) valor = buscarNaFicha(ctx.ficha, r, avisos, tag);
       break;
+    }
     case 'manual':
       valor = String(ctx.manuais[tag] ?? '').trim();
       break;
@@ -585,8 +599,8 @@ function montarEstudos(tabelas, pdfs, avisos, equipamentoId) {
       sem_f0: !(est?.f0 !== undefined && est?.f0 !== null),
     };
 
-    // Lethality (F0/A0) não se aplica a Câmaras
-    if (equipamentoId === 'camara') {
+    // Lethality (F0/A0) não se aplica a Câmaras nem Lavadora Ultrassônica
+    if (equipamentoId === 'camara' || equipamentoId === 'ultrassonica') {
       item.f0 = '-';
       item.tem_f0 = false;
       item.sem_f0 = true;
@@ -605,7 +619,7 @@ function montarEstudos(tabelas, pdfs, avisos, equipamentoId) {
 }
 
 // ---- Função principal -------------------------------------------------------
-function montarDados({ ficha, pdfs, manuais = {}, equipamentoId }) {
+function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeamento = {} }) {
   const avisos = [];
   const fichaIdx = ficha ? indexarFicha(ficha) : null;
   const formato = detectarFormatoFicha(fichaIdx);
@@ -624,7 +638,7 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId }) {
     }
   }
 
-  const ctx = { ficha: fichaIdx, pdfs, manuais, tabelas, equipamentoId };
+  const ctx = { ficha: fichaIdx, pdfs, manuais, tabelas, equipamentoId, customMapeamento };
   const dados = {};
 
   for (const [tag, regra] of Object.entries(CAMPOS)) {
@@ -642,12 +656,33 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId }) {
       // Câmara não tem transdutor nem indicadores de autoclave/lavadora
       if (tag === 'calibracao_transdutor' || tag === 'calibracao_validador' || tag === 'calibracao_sensores') continue;
       if (tag.startsWith('indicador_') || tag.startsWith('integrador_') || tag.startsWith('detergente_')) continue;
+    } else if (equipamentoId === 'ultrassonica') {
+      if (tag === 'calibracao_transdutor' || tag === 'calibracao_validador' || tag === 'calibracao_sensores') continue;
+      if (tag.startsWith('indicador_micro_') || tag.startsWith('integrador_quimico_')) continue;
+      if (tag.startsWith('indicador_limpeza') || tag.startsWith('detergente_multi_')) continue;
+      if (tag === 'criterios_aceitacao_texto') continue;
     }
 
-    if (dadosFichaCodigos && (tag in dadosFichaCodigos.campos)) {
+    if (customMapeamento && customMapeamento[tag]) {
+      const cel = String(customMapeamento[tag]).toUpperCase().trim();
+      const regraCustom = { ...regra, origem: 'xlsx', celula: cel, rotuloEsperado: null };
+      dados[tag] = resolverCampo(tag, regraCustom, ctx, avisos);
+    } else if (dadosFichaCodigos && (tag in dadosFichaCodigos.campos)) {
       dados[tag] = dadosFichaCodigos.campos[tag];
     } else {
       dados[tag] = resolverCampo(tag, regra, ctx, avisos);
+    }
+  }
+
+  // Tags adicionais do mapeamento customizado
+  if (customMapeamento && fichaIdx) {
+    for (const [tag, celula] of Object.entries(customMapeamento)) {
+      if (dados[tag] === undefined && celula) {
+        const c = celulaDaFicha(fichaIdx, String(celula).toUpperCase().trim());
+        if (c && c.valor !== null && c.valor !== undefined) {
+          dados[tag] = valorParaTexto(c.valor);
+        }
+      }
     }
   }
 
@@ -661,11 +696,18 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId }) {
     let tempoExp = String(p.tempo_exposicao || '').trim();
     if (/^\s*00:(\d{2}):00\s*$/.test(tempoExp)) {
       const min = parseInt(tempoExp.match(/^\s*00:(\d{2}):00\s*$/)[1], 10);
-      tempoExp = `${min} minutos`;
+      tempoExp = `${min} minuto${min === 1 ? '' : 's'}`;
     } else if (/^\d+$/.test(tempoExp)) {
-      tempoExp = `${tempoExp} minutos`;
+      const min = parseInt(tempoExp, 10);
+      tempoExp = `${min} minuto${min === 1 ? '' : 's'}`;
     } else if (tempoExp) {
-      tempoExp = tempoExp.replace(/\s*min(utos)?/gi, '') + ' minutos';
+      const clean = tempoExp.replace(/\s*min(utos)?/gi, '').trim();
+      const num = parseInt(clean, 10);
+      if (!isNaN(num)) {
+        tempoExp = `${num} minuto${num === 1 ? '' : 's'}`;
+      } else {
+        tempoExp = `${tempoExp} minutos`;
+      }
     }
 
     let tempoSec = String(p.tempo_secagem || '').trim();
@@ -673,11 +715,18 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId }) {
       tempoSec = '-';
     } else if (/^\s*00:(\d{2}):00\s*$/.test(tempoSec)) {
       const min = parseInt(tempoSec.match(/^\s*00:(\d{2}):00\s*$/)[1], 10);
-      tempoSec = `${min} minutos`;
+      tempoSec = `${min} minuto${min === 1 ? '' : 's'}`;
     } else if (/^\d+$/.test(tempoSec)) {
-      tempoSec = `${tempoSec} minutos`;
+      const min = parseInt(tempoSec, 10);
+      tempoSec = `${min} minuto${min === 1 ? '' : 's'}`;
     } else if (tempoSec) {
-      tempoSec = tempoSec.replace(/\s*min(utos)?/gi, '') + ' minutos';
+      const clean = tempoSec.replace(/\s*min(utos)?/gi, '').trim();
+      const num = parseInt(clean, 10);
+      if (!isNaN(num)) {
+        tempoSec = `${num} minuto${num === 1 ? '' : 's'}`;
+      } else {
+        tempoSec = `${tempoSec} minutos`;
+      }
     }
 
     return {
@@ -710,6 +759,62 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId }) {
   adicionarAprovador('aprovador2_nome', 'aprovador2_resp', 'aprovador2_depto');
   adicionarAprovador('aprovador3_nome', 'aprovador3_resp', 'aprovador3_depto');
 
+  // Ajustes para Termodesinfectora
+  if (equipamentoId === 'termodesinfectora' && dados.programas && dados.programas.length > 0) {
+    if (!dados.programa_nome) dados.programa_nome = dados.programas.map((p) => p.programa_nome).filter(Boolean).join(' / ') || dados.programas[0].programa_nome;
+    if (!dados.programa_temperatura) dados.programa_temperatura = dados.programas.map((p) => p.programa_temperatura).filter(Boolean).join(' / ') || dados.programas[0].programa_temperatura;
+    if (!dados.programa_tempo_exposicao) dados.programa_tempo_exposicao = dados.programas[0].programa_tempo_exposicao;
+  }
+
+  // Ajustes e estruturação específicos para LAVADORA ULTRASSÔNICA
+  if (equipamentoId === 'ultrassonica') {
+    // 1. Programação do equipamento
+    if (dados.programas && dados.programas.length > 0) {
+      if (!dados.programa_nome) dados.programa_nome = dados.programas.map((p) => p.programa_nome).filter(Boolean).join(' / ') || dados.programas[0].programa_nome;
+      if (!dados.programa_temperatura) dados.programa_temperatura = dados.programas.map((p) => p.programa_temperatura).filter(Boolean).join(' / ') || dados.programas[0].programa_temperatura;
+      if (!dados.programa_tempo_exposicao) dados.programa_tempo_exposicao = dados.programas[0].programa_tempo_exposicao;
+    }
+
+    // 2. Material lavado
+    dados.material_lavado = manuais.material_lavado || dados.material_lavado || 'Mista';
+
+    // 3. Sistema validador e certificados
+    if (!dados.sistema_validador) {
+      const fab = celulaDaFicha(fichaIdx, 'C41')?.valor || 'Keysight';
+      const ns = celulaDaFicha(fichaIdx, 'C43')?.valor || 'MY59015299';
+      const fabLimpo = String(fab).split('/')[0].trim();
+      dados.sistema_validador = `${fabLimpo} / ${ns}`;
+    }
+    if (!dados.certificado_validador) {
+      dados.certificado_validador = manuais.certificado_validador || '31082026-334';
+    }
+    if (!dados.sensores_utilizados) {
+      dados.sensores_utilizados = manuais.sensores_utilizados || '-';
+    }
+
+    // 4. Insumos
+    if (!dados.soil_test_fabricante) dados.soil_test_fabricante = manuais.soil_test_fabricante || 'Steris';
+    if (!dados.soil_test_lote) dados.soil_test_lote = manuais.soil_test_lote || '13183528';
+    if (!dados.soil_test_validade) dados.soil_test_validade = manuais.soil_test_validade || '01/04/2027';
+
+    if (!dados.sono_check_fabricante) dados.sono_check_fabricante = manuais.sono_check_fabricante || 'Matachana';
+    if (!dados.sono_check_lote) dados.sono_check_lote = manuais.sono_check_lote || '30825';
+    if (!dados.sono_check_validade) dados.sono_check_validade = manuais.sono_check_validade || '31/01/2027';
+
+    if (!dados.detergente_enzimatico_fabricante) dados.detergente_enzimatico_fabricante = manuais.detergente_enzimatico_fabricante || 'Luckmann';
+    if (!dados.detergente_enzimatico_lote) dados.detergente_enzimatico_lote = manuais.detergente_enzimatico_lote || '20260614';
+    if (!dados.detergente_enzimatico_validade) dados.detergente_enzimatico_validade = manuais.detergente_enzimatico_validade || '18/12/2027';
+
+    // 5. Ajuste no tipo dos estudos com Carga (ex: "Carga Mista")
+    if (dados.estudos && dados.material_lavado) {
+      dados.estudos.forEach((e) => {
+        if (e.tipo && e.tipo.trim().toLowerCase() === 'carga') {
+          e.tipo = `Carga ${dados.material_lavado}`;
+        }
+      });
+    }
+  }
+
   // Ajustes e estruturação específicos para CÂMARAS
   if (equipamentoId === 'camara') {
     // 1. Programação do equipamento qualificado
@@ -721,18 +826,30 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId }) {
 
     dados.programa_tempo_exposicao = tabelas.programas[0]?.tempo_exposicao || '24 horas';
 
+    dados.programa_umidade = '-';
+
     // 2. Critérios de aceitação
-    if (!dados.criterios_aceitacao_texto) {
-      const celCrit = celulaDaFicha(fichaIdx, 'C39');
-      const critRaw = celCrit?.valor ? valorParaTexto(celCrit.valor) : '';
-      if (/140.*160.*170.*190/i.test(critRaw)) {
-        dados.criterios_aceitacao_texto =
-          'Temperatura máxima ≤ 160,0°C\nTemperatura mínima ≥ 140,0°C\n\nTemperatura máxima ≤ 190,0°C\nTemperatura mínima ≥ 170,0°C';
-      } else if (critRaw) {
-        dados.criterios_aceitacao_texto = critRaw;
-      } else {
-        dados.criterios_aceitacao_texto = '-';
-      }
+    const celCrit = celulaDaFicha(fichaIdx, 'C39');
+    const critRaw = celCrit?.valor ? valorParaTexto(celCrit.valor) : '';
+    if (/140.*160.*170.*190/i.test(critRaw)) {
+      dados.criterios_aceitacao_texto =
+        'Temperatura máxima ≤ 160,0°C\nTemperatura mínima ≥ 140,0°C\n\nTemperatura máxima ≤ 190,0°C\nTemperatura mínima ≥ 170,0°C';
+      dados.criterio_temp_max = '160,0°C / 190,0°C';
+      dados.criterio_temp_min = '140,0°C / 170,0°C';
+      dados.criterio_umid_max = 'N/A';
+      dados.criterio_umid_min = 'N/A';
+    } else if (critRaw) {
+      dados.criterios_aceitacao_texto = critRaw;
+      dados.criterio_temp_max = critRaw;
+      dados.criterio_temp_min = critRaw;
+      dados.criterio_umid_max = 'N/A';
+      dados.criterio_umid_min = 'N/A';
+    } else {
+      dados.criterios_aceitacao_texto = '-';
+      dados.criterio_temp_max = '-';
+      dados.criterio_temp_min = '-';
+      dados.criterio_umid_max = 'N/A';
+      dados.criterio_umid_min = 'N/A';
     }
 
     // 3. Sistema validador e sensores
@@ -860,11 +977,95 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId }) {
         }
       }
     });
+
+    // Consolidar estudos para as tabelas do modelo oficial de Câmara (Tabela 2, 3 e 4)
+    const e24Vazio = dados.estudos_24h.find((e) => e.tipo?.toLowerCase()?.includes('vazio'));
+    const e24Carga = dados.estudos_24h.find((e) => !e.tipo?.toLowerCase()?.includes('vazio')) || dados.estudos_24h[0];
+
+    if (e24Vazio) {
+      dados.e24_vazio_num = 'Estudo 1';
+      dados.e24_vazio_res = 'Aprovado';
+      dados.e24_vazio_t_min = e24Vazio.t_min ? e24Vazio.t_min + '°C' : '-';
+      dados.e24_vazio_t_max = e24Vazio.t_max ? e24Vazio.t_max + '°C' : '-';
+      dados.e24_vazio_t_media = e24Vazio.t_media ? e24Vazio.t_media + '°C' : '-';
+    } else {
+      dados.e24_vazio_num = '-';
+      dados.e24_vazio_res = 'N/A';
+      dados.e24_vazio_t_min = '-';
+      dados.e24_vazio_t_max = '-';
+      dados.e24_vazio_t_media = '-';
+    }
+
+    if (e24Carga) {
+      dados.e24_carga_num = e24Vazio ? 'Estudo 2' : 'Estudo 1';
+      dados.e24_carga_res = 'Aprovado';
+      dados.e24_carga_t_min = e24Carga.t_min ? e24Carga.t_min + '°C' : '-';
+      dados.e24_carga_t_max = e24Carga.t_max ? e24Carga.t_max + '°C' : '-';
+      dados.e24_carga_t_media = e24Carga.t_media ? e24Carga.t_media + '°C' : '-';
+    } else {
+      dados.e24_carga_num = '-';
+      dados.e24_carga_res = 'N/A';
+      dados.e24_carga_t_min = '-';
+      dados.e24_carga_t_max = '-';
+      dados.e24_carga_t_media = '-';
+    }
+
+    if (dados.tem_abertura_porta) {
+      dados.ap_num = 'Estudo 3';
+      dados.ap_res = 'Aprovado';
+      if (dados.ap_fase1_min && dados.ap_fase1_min !== '-') dados.ap_fase1_min += '°C';
+      if (dados.ap_fase1_max && dados.ap_fase1_max !== '-') dados.ap_fase1_max += '°C';
+      if (dados.ap_fase1_media && dados.ap_fase1_media !== '-') dados.ap_fase1_media += '°C';
+      if (dados.ap_fase2_min && dados.ap_fase2_min !== '-') dados.ap_fase2_min += '°C';
+      if (dados.ap_fase2_max && dados.ap_fase2_max !== '-') dados.ap_fase2_max += '°C';
+      if (dados.ap_fase2_media && dados.ap_fase2_media !== '-') dados.ap_fase2_media += '°C';
+      if (dados.ap_fase3_min && dados.ap_fase3_min !== '-') dados.ap_fase3_min += '°C';
+      if (dados.ap_fase3_max && dados.ap_fase3_max !== '-') dados.ap_fase3_max += '°C';
+      if (dados.ap_fase3_media && dados.ap_fase3_media !== '-') dados.ap_fase3_media += '°C';
+    } else {
+      dados.ap_num = '-';
+      dados.ap_res = 'N/A';
+      dados.ap_fase1_min = '-'; dados.ap_fase1_max = '-'; dados.ap_fase1_media = '-';
+      dados.ap_fase2_min = '-'; dados.ap_fase2_max = '-'; dados.ap_fase2_media = '-';
+      dados.ap_fase3_min = '-'; dados.ap_fase3_max = '-'; dados.ap_fase3_media = '-';
+    }
+
+    if (dados.tem_queda_energia) {
+      dados.qe_num = 'Estudo 4';
+      dados.qe_res = 'Aprovado';
+      if (dados.qe_fase1_min && dados.qe_fase1_min !== '-') dados.qe_fase1_min += '°C';
+      if (dados.qe_fase1_max && dados.qe_fase1_max !== '-') dados.qe_fase1_max += '°C';
+      if (dados.qe_fase1_media && dados.qe_fase1_media !== '-') dados.qe_fase1_media += '°C';
+      if (dados.qe_fase2_min && dados.qe_fase2_min !== '-') dados.qe_fase2_min += '°C';
+      if (dados.qe_fase2_max && dados.qe_fase2_max !== '-') dados.qe_fase2_max += '°C';
+      if (dados.qe_fase2_media && dados.qe_fase2_media !== '-') dados.qe_fase2_media += '°C';
+      if (dados.qe_fase3_min && dados.qe_fase3_min !== '-') dados.qe_fase3_min += '°C';
+      if (dados.qe_fase3_max && dados.qe_fase3_max !== '-') dados.qe_fase3_max += '°C';
+      if (dados.qe_fase3_media && dados.qe_fase3_media !== '-') dados.qe_fase3_media += '°C';
+    } else {
+      dados.qe_num = '-';
+      dados.qe_res = 'N/A';
+      dados.qe_fase1_min = '-'; dados.qe_fase1_max = '-'; dados.qe_fase1_media = '-';
+      dados.qe_fase2_min = '-'; dados.qe_fase2_max = '-'; dados.qe_fase2_media = '-';
+      dados.qe_fase3_min = '-'; dados.qe_fase3_max = '-'; dados.qe_fase3_media = '-';
+    }
+
+    // Umidade Relativa (valores padrão quando sem sensor de umidade)
+    dados.tem_umidade = !!dados.tem_umidade;
+    dados.sem_umidade = !dados.tem_umidade;
+    dados.e24_vazio_ur_min = '-'; dados.e24_vazio_ur_max = '-'; dados.e24_vazio_ur_media = '-';
+    dados.e24_carga_ur_min = '-'; dados.e24_carga_ur_max = '-'; dados.e24_carga_ur_media = '-';
+    dados.ap_fase1_ur_min = '-'; dados.ap_fase1_ur_max = '-'; dados.ap_fase1_ur_media = '-';
+    dados.ap_fase2_ur_min = '-'; dados.ap_fase2_ur_max = '-'; dados.ap_fase2_ur_media = '-';
+    dados.ap_fase3_ur_min = '-'; dados.ap_fase3_ur_max = '-'; dados.ap_fase3_ur_media = '-';
+    dados.qe_fase1_ur_min = '-'; dados.qe_fase1_ur_max = '-'; dados.qe_fase1_ur_media = '-';
+    dados.qe_fase2_ur_min = '-'; dados.qe_fase2_ur_max = '-'; dados.qe_fase2_ur_media = '-';
+    dados.qe_fase3_ur_min = '-'; dados.qe_fase3_ur_max = '-'; dados.qe_fase3_ur_media = '-';
   }
 
   // Tags soltas: {estudo1_t_min} ... {estudo60_f0}
   const camposEstudo =
-    equipamentoId === 'termodesinfectora'
+    (equipamentoId === 'termodesinfectora' || equipamentoId === 'ultrassonica')
       ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'f0']
       : equipamentoId === 'camara'
       ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media']
@@ -922,9 +1123,48 @@ const camposManuais = (equipamentoId) =>
       } else if (equipamentoId === 'camara') {
         if (tag === 'calibracao_transdutor' || tag === 'calibracao_validador' || tag === 'calibracao_sensores') return false;
         if (tag.startsWith('indicador_') || tag.startsWith('integrador_') || tag.startsWith('detergente_')) return false;
+      } else if (equipamentoId === 'ultrassonica') {
+        if (tag === 'calibracao_transdutor' || tag === 'calibracao_validador' || tag === 'calibracao_sensores') return false;
+        if (tag.startsWith('indicador_micro_') || tag.startsWith('integrador_quimico_')) return false;
+        if (tag.startsWith('indicador_limpeza') || tag.startsWith('detergente_multi_')) return false;
+        if (['criterios_aceitacao_texto'].includes(tag)) return false;
+        return true;
       }
       return true;
     })
     .map(([tag, r]) => ({ tag, rotulo: r.rotulo, padrao: r.padrao }));
 
-module.exports = { CAMPOS, TABELAS, ESTUDOS, montarDados, camposManuais };
+
+const METADATA_CAMPOS_FICHA = [
+  // Ficha Técnica / Equipamento
+  { tag: 'equipamento_nome', rotulo: 'Nome do Equipamento', categoria: 'Equipamento', celulaPadrao: 'C16', rotuloEsperado: 'Nome do equipamento', dica: 'Ex: Autoclave Hospitalar, Lavadora Termodesinfectora, Estufa' },
+  { tag: 'equipamento_fabricante', rotulo: 'Fabricante', categoria: 'Equipamento', celulaPadrao: 'C17', rotuloEsperado: 'Fabricante', dica: 'Ex: CISA, FANEM, Baumer, Steris' },
+  { tag: 'equipamento_modelo', rotulo: 'Modelo', categoria: 'Equipamento', celulaPadrao: 'C18', rotuloEsperado: 'Modelo', dica: 'Ex: 104H2PETSSV, 515/2-C' },
+  { tag: 'equipamento_serie', rotulo: 'Número de Série', categoria: 'Equipamento', celulaPadrao: 'C19', rotuloEsperado: 'Número de série', dica: 'Número de série gravado na placa de identificação' },
+  { tag: 'equipamento_tag', rotulo: 'TAG / Identificação', categoria: 'Equipamento', celulaPadrao: 'C20', rotuloEsperado: 'TAG / Identificação', dica: 'Identificação interna no cliente (ex: TERMO 02, CQL-111, AUT-01)' },
+  { tag: 'equipamento_ano', rotulo: 'Ano de Fabricação', categoria: 'Equipamento', celulaPadrao: 'C21', rotuloEsperado: 'Ano de fabricação', dica: 'Ano de fabricação (ex: 2007, 2018, N/C)' },
+  { tag: 'equipamento_local', rotulo: 'Local de Instalação / Setor', categoria: 'Equipamento', celulaPadrao: 'C22', rotuloEsperado: 'Local de instalação', dica: 'Setor onde o equipamento está instalado (ex: CME, CQ-Laboratório)' },
+
+  // Identificação do Relatório e Cliente
+  { tag: 'numero_relatorio', rotulo: 'Número do Relatório (Ref. LTL)', categoria: 'Identificação', celulaPadrao: 'C4', rotuloEsperado: 'Número do relatório', dica: 'Código do relatório LTL (ex: L14T09L2026-81)' },
+  { tag: 'cliente_nome', rotulo: 'Cliente / Razão Social', categoria: 'Identificação', celulaPadrao: 'C6', rotuloEsperado: 'Cliente', dica: 'Nome completo da instituição ou empresa' },
+  { tag: 'cliente_endereco', rotulo: 'Endereço do Cliente', categoria: 'Identificação', celulaPadrao: 'C7', opcional: true, dica: 'Endereço da unidade ensaiada' },
+
+  // Condições Ambientais e Observações
+  { tag: 'ambiente_temperatura', rotulo: 'Temperatura Ambiente (°C)', categoria: 'Condições', celulaPadrao: 'C24', rotuloEsperado: 'Temperatura ambiente (°C)', dica: 'Temperatura da sala durante os ensaios' },
+  { tag: 'ambiente_umidade', rotulo: 'Umidade Relativa (%)', categoria: 'Condições', celulaPadrao: 'C25', rotuloEsperado: 'Umidade relativa (%)', dica: 'Umidade relativa da sala durante os ensaios' },
+  { tag: 'comentarios', rotulo: 'Comentários / Observações', categoria: 'Condições', celulaPadrao: 'A99', opcional: true, dica: 'Observações gerais na linha 99 ou final da ficha' },
+
+  // Aprovadores do Cliente
+  { tag: 'aprovador1_nome', rotulo: 'Aprovador 1 - Nome', categoria: 'Aprovadores', celulaPadrao: 'A12', dica: 'Nome do primeiro responsável no cliente' },
+  { tag: 'aprovador1_resp', rotulo: 'Aprovador 1 - Função/Cargo', categoria: 'Aprovadores', celulaPadrao: 'C12', dica: 'Função ou responsabilidade (ex: Aprovação)' },
+  { tag: 'aprovador1_depto', rotulo: 'Aprovador 1 - Setor/Departamento', categoria: 'Aprovadores', celulaPadrao: 'E12', dica: 'Departamento (ex: Engenharia Clínica, CME)' },
+  { tag: 'aprovador2_nome', rotulo: 'Aprovador 2 - Nome', categoria: 'Aprovadores', celulaPadrao: 'A13', opcional: true, dica: 'Nome do segundo responsável (se houver)' },
+  { tag: 'aprovador2_resp', rotulo: 'Aprovador 2 - Função/Cargo', categoria: 'Aprovadores', celulaPadrao: 'C13', opcional: true, dica: 'Função do segundo responsável' },
+  { tag: 'aprovador2_depto', rotulo: 'Aprovador 2 - Setor/Departamento', categoria: 'Aprovadores', celulaPadrao: 'E13', opcional: true, dica: 'Departamento do segundo responsável' },
+  { tag: 'aprovador3_nome', rotulo: 'Aprovador 3 - Nome', categoria: 'Aprovadores', celulaPadrao: 'A14', opcional: true, dica: 'Nome do terceiro responsável (se houver)' },
+  { tag: 'aprovador3_resp', rotulo: 'Aprovador 3 - Função/Cargo', categoria: 'Aprovadores', celulaPadrao: 'C14', opcional: true, dica: 'Função do terceiro responsável' },
+  { tag: 'aprovador3_depto', rotulo: 'Aprovador 3 - Setor/Departamento', categoria: 'Aprovadores', celulaPadrao: 'E14', opcional: true, dica: 'Departamento do terceiro responsável' },
+];
+
+module.exports = { CAMPOS, TABELAS, ESTUDOS, montarDados, camposManuais, METADATA_CAMPOS_FICHA };

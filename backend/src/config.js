@@ -15,6 +15,7 @@ module.exports = {
     autoclave: path.join(RAIZ, 'templates', 'modelo_autoclave.docx'),
     termodesinfectora: path.join(RAIZ, 'templates', 'modelo_lavadora.docx'),
     camara: path.join(RAIZ, 'templates', 'modelo_camara.docx'),
+    ultrassonica: path.join(RAIZ, 'templates', 'modelo_ultrassonica.docx'),
     padrao: path.join(RAIZ, 'templates', 'modelo_autoclave.docx'), // Fallback
   },
   TEMPLATE: path.join(RAIZ, 'templates', 'modelo_autoclave.docx'),

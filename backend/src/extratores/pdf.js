@@ -246,7 +246,7 @@ function parseValSuite(texto) {
 }
 
 async function lerPdf(caminho) {
-  const buf = fs.readFileSync(caminho);
+  const buf = Buffer.isBuffer(caminho) ? caminho : fs.readFileSync(caminho);
   const dataBuffer = new Uint8Array(buf.length);
   buf.copy(dataBuffer);
 

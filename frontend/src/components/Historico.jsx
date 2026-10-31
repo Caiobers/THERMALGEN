@@ -82,34 +82,28 @@ export default function Historico() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Histórico</h2>
-          <p className="mt-1 text-sm text-slate-500">Todos os relatórios gerados pela plataforma.</p>
-        </div>
-        <div className="flex items-center gap-4">
-          <div className="relative">
-            <select
-              value={filtroMesAno}
-              onChange={(e) => setFiltroMesAno(e.target.value)}
-              className="w-56 appearance-none rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 shadow-sm cursor-pointer"
-            >
-              <option value="">Todos os meses</option>
-              {mesesDisponiveis.map(mesAno => (
-                <option key={mesAno} value={mesAno}>{mesAno}</option>
-              ))}
-            </select>
-            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
-              <Calendar size={14} className="text-slate-400" />
-            </div>
-          </div>
-          <button
-            onClick={() => setAdicionando(true)}
-            className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition-colors"
+      <div className="flex items-center justify-end gap-4">
+        <div className="relative">
+          <select
+            value={filtroMesAno}
+            onChange={(e) => setFiltroMesAno(e.target.value)}
+            className="w-56 appearance-none rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 shadow-sm cursor-pointer"
           >
-            <Plus size={16} /> Novo registro
-          </button>
+            <option value="">Todos os meses</option>
+            {mesesDisponiveis.map(mesAno => (
+              <option key={mesAno} value={mesAno}>{mesAno}</option>
+            ))}
+          </select>
+          <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
+            <Calendar size={14} className="text-slate-400" />
+          </div>
         </div>
+        <button
+          onClick={() => setAdicionando(true)}
+          className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition-colors"
+        >
+          <Plus size={16} /> Novo registro
+        </button>
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

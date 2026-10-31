@@ -175,6 +175,7 @@ async function processarJob(id) {
     pdfs,
     manuais: meta.manuais || {},
     equipamentoId: meta.equipamentoId,
+    customMapeamento: meta.mapeamento || {},
   });
   avisos.push(...avisosMapa);
 

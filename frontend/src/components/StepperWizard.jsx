@@ -6,6 +6,9 @@ import {
   Save, Image as ImageIcon, Sparkles, Eye
 } from 'lucide-react';
 import { buscarCamposManuais, buscarDados, enviarArquivos, gerarRelatorio } from '../api.js';
+import MapeadorFichaVisual from './MapeadorFichaVisual.jsx';
+import InspecaoEstudos from './InspecaoEstudos.jsx';
+import InspecaoAnexoA from './InspecaoAnexoA.jsx';
 import { getHistorico, setHistorico } from '../store.js';
 
 // ... (Omitindo DropzoneWizard e PreviewPanel por serem longos, vou usar replace no trecho final)
@@ -123,8 +126,9 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
   const [modo, setModo] = useState('campos');
   const isLavadora = equipamentoId === 'termodesinfectora';
   const isCamara = equipamentoId === 'camara';
+  const isUltrassonica = equipamentoId === 'ultrassonica';
 
-  const colunas = isCamara
+  const colunas = (isCamara || isUltrassonica)
     ? [
         ['numero', 'Nº'],
         ['programa', 'Programa'],
@@ -167,6 +171,9 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
     if (isLavadora) {
       if (k === 'calibracao_transdutor' || k.startsWith('p_') || k.includes('pressao')) return false;
     }
+    if (isUltrassonica) {
+      if (k === 'calibracao_transdutor' || k.startsWith('p_') || k.includes('pressao') || k.includes('f0')) return false;
+    }
     if (isCamara) {
       if (
         k === 'calibracao_transdutor' ||
@@ -203,14 +210,104 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
           <p className="text-sm font-medium text-indigo-800">Modo edição ativo — altere qualquer valor antes de gerar</p>
         </div>
       )}
-      {avisos.length > 0 && !editando && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-          <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-800">
-            <AlertTriangle size={15} /> {avisos.length} aviso(s) — verifique os campos em branco
-          </p>
-          <ul className="list-disc space-y-0.5 pl-5 text-xs text-amber-700">
-            {avisos.map((a,i) => <li key={i}>{a}</li>)}
-          </ul>
+      {/* Card de Validação Final: "Todos os valores OK" ou "X pontos pendentes" */}
+      {avisos.length === 0 ? (
+        <div className="rounded-2xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50/90 via-white to-emerald-50/40 p-5 shadow-sm transition-all duration-300 animate-apple-step">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-md shadow-emerald-200">
+                <CheckCircle2 size={24} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-slate-900 tracking-tight">Todos os valores validados com sucesso (OK)</h3>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 border border-emerald-200/60">
+                    <Check size={12} /> 100% Pronto
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Ficha técnica, relatórios de estudo e anexos foram checados e estão prontos para a geração do relatório oficial.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-emerald-100 px-3 py-1.5 text-xs font-medium text-emerald-800 shadow-2xs">
+                <span className="h-2 w-2 rounded-full bg-emerald-500"></span>
+                Ficha Técnica OK
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-emerald-100 px-3 py-1.5 text-xs font-medium text-emerald-800 shadow-2xs">
+                <span className="h-2 w-2 rounded-full bg-emerald-500"></span>
+                {estudos.length} {estudos.length === 1 ? 'estudo validado' : 'estudos validados'}
+              </span>
+              {imagens.length > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-emerald-100 px-3 py-1.5 text-xs font-medium text-emerald-800 shadow-2xs">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500"></span>
+                  {imagens.length} imagens no Anexo A
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50/90 via-white to-amber-50/40 p-5 shadow-sm transition-all duration-300 animate-apple-step">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-md shadow-amber-200 mt-0.5">
+                <AlertTriangle size={24} />
+              </div>
+              <div className="flex-1">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-slate-900 tracking-tight">
+                    {avisos.length} {avisos.length === 1 ? 'ponto pendente de atenção' : 'pontos pendentes de atenção'}
+                  </h3>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 border border-amber-200/60">
+                    Revisão Recomendada
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Identificamos apontamentos nos dados extraídos. Você pode prosseguir normalmente ou editar os valores abaixo:
+                </p>
+
+                {/* Lista elegante de apontamentos */}
+                <div className="mt-3.5 space-y-2">
+                  {avisos.map((aviso, idx) => {
+                    const matchTag = aviso.match(/\{([^}]+)\}/);
+                    const tag = matchTag ? matchTag[1] : null;
+                    const textoAviso = matchTag ? aviso.replace(/\{[^}]+\}:\s*/, '') : aviso;
+
+                    return (
+                      <div
+                        key={idx}
+                        className="flex items-start gap-2.5 rounded-xl border border-amber-100 bg-white/90 px-3.5 py-2 text-xs text-amber-900 shadow-2xs"
+                      >
+                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0"></span>
+                        <div className="flex-1 leading-relaxed">
+                          {tag && (
+                            <code className="mr-1.5 rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800">
+                              {`{${tag}}`}
+                            </code>
+                          )}
+                          <span>{textoAviso}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {!editando && (
+              <button
+                type="button"
+                onClick={() => setEditando(true)}
+                className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-amber-700 transition-all shrink-0 active:scale-95"
+              >
+                <Pencil size={13} />
+                Editar valores agora
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -253,6 +350,79 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
               </tbody>
             </table>
           </div>
+
+          {/* Programas */}
+          {programas.length > 0 && (
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              <div className="border-b border-slate-100 bg-slate-50 px-4 py-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Programação do Equipamento ({programas.length})
+                </h4>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full whitespace-nowrap text-sm">
+                  <thead className="border-b border-slate-100 bg-white text-xs uppercase tracking-wide text-slate-400">
+                    <tr>
+                      <th className="px-4 py-2.5 text-left">Programa</th>
+                      <th className="px-4 py-2.5 text-left">Setpoint Temp.</th>
+                      <th className="px-4 py-2.5 text-left">Tempo Desinfecção / Exposição</th>
+                      <th className="px-4 py-2.5 text-left">Material Lavado / Secagem</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-50">
+                    {programas.map((p, i) => (
+                      <tr key={i} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="px-4 py-2">
+                          {editando ? (
+                            <input
+                              value={p.programa_nome || ''}
+                              onChange={ev => upProg(i, 'programa_nome', ev.target.value)}
+                              className="w-full min-w-[140px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400"
+                            />
+                          ) : (
+                            <span className="font-semibold text-slate-700">{p.programa_nome || '-'}</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2">
+                          {editando ? (
+                            <input
+                              value={p.programa_temperatura || ''}
+                              onChange={ev => upProg(i, 'programa_temperatura', ev.target.value)}
+                              className="w-full min-w-[90px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400"
+                            />
+                          ) : (
+                            p.programa_temperatura || '-'
+                          )}
+                        </td>
+                        <td className="px-4 py-2">
+                          {editando ? (
+                            <input
+                              value={p.programa_tempo_exposicao || ''}
+                              onChange={ev => upProg(i, 'programa_tempo_exposicao', ev.target.value)}
+                              className="w-full min-w-[120px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400"
+                            />
+                          ) : (
+                            p.programa_tempo_exposicao || '-'
+                          )}
+                        </td>
+                        <td className="px-4 py-2">
+                          {editando ? (
+                            <input
+                              value={p.programa_tempo_secagem || ''}
+                              onChange={ev => upProg(i, 'programa_tempo_secagem', ev.target.value)}
+                              className="w-full min-w-[120px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400"
+                            />
+                          ) : (
+                            p.programa_tempo_secagem || '-'
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* Estudos */}
           {estudos.length > 0 && (
@@ -637,12 +807,14 @@ export default function StepperWizard({ equipamento, onVoltar }) {
   const [anexoA, setAnexoA] = useState([]);
   const [camposManuais, setCamposManuais] = useState([]);
   const [manuais, setManuais] = useState({});
+  const [mapeamentoCustomizado, setMapeamentoCustomizado] = useState({});
   const [carregando, setCarregando] = useState('');
   const [erro, setErro] = useState('');
   const [jobId, setJobId] = useState(null);
   const [resultado, setResultado] = useState(null);
   const [editando, setEditando] = useState(false);
   const [download, setDownload] = useState('');
+  const [previewPdf, setPreviewPdf] = useState('');
   const [concluido, setConcluido] = useState(false);
 
   useEffect(() => {
@@ -653,7 +825,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
     setErro('');
     setCarregando('Enviando arquivos...');
     try {
-      const job = await enviarArquivos({ equipamentoId: equipamento?.id, estudos, ficha: ficha[0], anexoA: anexoA[0], manuais });
+      const job = await enviarArquivos({ equipamentoId: equipamento?.id, estudos, ficha: ficha[0], anexoA: anexoA[0], manuais, mapeamento: mapeamentoCustomizado });
       setJobId(job.jobId);
       setCarregando('Lendo dados dos PDFs e Ficha de Ensaio...');
       setResultado(await buscarDados(job.jobId));
@@ -688,6 +860,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
         if (!confirmado) throw initialErr;
       }
       setDownload(r.download);
+      if (r.previewPdf) setPreviewPdf(r.previewPdf);
       setConcluido(true);
     } catch(e) {
       setErro(e.message);
@@ -717,32 +890,101 @@ export default function StepperWizard({ equipamento, onVoltar }) {
   }
 
   if (concluido) {
+    const pdfUrl = previewPdf || (jobId ? `/api/jobs/${jobId}/preview-pdf` : '');
+
     return (
-      <div className="flex flex-col items-center justify-center gap-6 py-24 text-center">
-        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-50 text-emerald-500 shadow-lg shadow-emerald-100">
-          <CheckCircle2 size={40} />
+      <div className="space-y-6">
+        {/* Barra superior de status e ações */}
+        <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 shadow-sm">
+              <CheckCircle2 size={24} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-bold text-slate-900">Relatório gerado com sucesso!</h2>
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  Concluído
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">
+                Visualize a prévia em PDF abaixo ou utilize os botões para download e histórico.
+              </p>
+            </div>
+          </div>
+
+          {/* Botões perfeitamente alinhados na mesma linha */}
+          <div className="flex items-center gap-2.5 shrink-0 flex-nowrap overflow-x-auto pb-1 sm:pb-0">
+            <a
+              href={download}
+              download={`${resultado?.dados?.numero_relatorio || 'Relatorio'} - ${equipamento?.nome ? equipamento.nome.split('/')[0].trim() : 'Equipamento'}.docx`}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 transition-all shrink-0 whitespace-nowrap active:scale-95"
+            >
+              <Download size={15} /> Baixar Relatório (.docx)
+            </a>
+
+            <button
+              onClick={salvarNoHistorico}
+              disabled={salvo}
+              className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition-all shrink-0 whitespace-nowrap ${
+                salvo
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
+                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-xs active:scale-95'
+              }`}
+            >
+              {salvo ? <><Check size={15} className="text-emerald-600" /> Salvo no Histórico</> : <><Save size={15} /> Salvar no Histórico</>}
+            </button>
+
+            <button
+              onClick={onVoltar}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all shadow-xs shrink-0 whitespace-nowrap active:scale-95"
+            >
+              <ChevronLeft size={15} /> Voltar para Equipamentos
+            </button>
+          </div>
         </div>
-        <div>
-          <h2 className="text-2xl font-semibold text-slate-900">Relatório gerado!</h2>
-          <p className="mt-1 text-sm text-slate-500">Documento Word criado com a formatação original preservada.</p>
+
+        {/* Visualizador de PDF Embutido na Página Web */}
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          {/* Barra de cabeçalho do visualizador */}
+          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3 text-xs">
+            <div className="flex items-center gap-2 font-medium text-slate-700">
+              <FileText size={15} className="text-indigo-600" />
+              <span>Prévia do Relatório Oficial (PDF)</span>
+              {resultado?.dados?.numero_relatorio && (
+                <span className="rounded-md bg-slate-200/70 px-2 py-0.5 text-[11px] font-mono text-slate-600">
+                  {resultado.dados.numero_relatorio}
+                </span>
+              )}
+            </div>
+            {pdfUrl && (
+              <a
+                href={pdfUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-1.5 font-medium text-indigo-600 hover:text-indigo-800 transition-colors"
+              >
+                <Eye size={13} /> Abrir em tela cheia
+              </a>
+            )}
+          </div>
+
+          {/* Área do visualizador iframe */}
+          <div className="h-[800px] w-full bg-slate-100">
+            {pdfUrl ? (
+              <iframe
+                src={`${pdfUrl}#toolbar=1&navpanes=1&scrollbar=1`}
+                className="h-full w-full border-0"
+                title="Pré-visualização do Relatório"
+              />
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center gap-2 text-slate-400">
+                <Loader2 size={24} className="animate-spin text-indigo-600" />
+                <span className="text-xs">Carregando visualizador de PDF...</span>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="flex gap-3">
-          <a href={download} className="flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition-colors">
-            <Download size={16} /> Baixar relatório
-          </a>
-          <button 
-            onClick={salvarNoHistorico}
-            disabled={salvo}
-            className={`flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold transition-colors ${
-              salvo ? 'bg-emerald-100 text-emerald-700 cursor-default' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm'
-            }`}
-          >
-            {salvo ? <><Check size={16} /> Salvo no Histórico</> : <><Save size={16} /> Salvar no Histórico</>}
-          </button>
-        </div>
-        <button onClick={onVoltar} className="mt-4 text-sm font-medium text-slate-500 hover:text-slate-800 underline transition-colors">
-          Voltar ao início
-        </button>
       </div>
     );
   }
@@ -761,44 +1003,49 @@ export default function StepperWizard({ equipamento, onVoltar }) {
         <h2 className="text-lg font-semibold text-slate-900">{equipamento.nome}</h2>
       </div>
 
-      {/* Barra de progresso + etapas */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        {/* Barra visual */}
-        <div className="mb-6">
+      {/* Barra de progresso + etapas estilo Apple */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] transition-all">
+        {/* Barra visual suave */}
+        <div className="mb-4">
           <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Progresso do relatório</span>
-            <span className="tabular-nums">{progresso}%</span>
+            <span className="font-semibold text-slate-700">Progresso da validação</span>
+            <span className="tabular-nums font-mono text-indigo-600 font-bold">{progresso}%</span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-500"
+              className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-indigo-600 to-violet-600 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-xs"
               style={{ width: `${progresso}%` }}
             />
           </div>
         </div>
 
-        {/* Etapas */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {/* Etapas estilo Apple Segmented Bar */}
+        <div className="flex items-center gap-2 overflow-x-auto p-1.5 rounded-2xl bg-slate-50/80 border border-slate-100">
           {ETAPAS.map((e, i) => (
             <div key={e.id} className="flex shrink-0 items-center">
               <button
+                type="button"
                 onClick={() => { if (i < etapa) setEtapa(i); }}
-                className={`flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition-all ${
-                  i === etapa ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200' :
-                  i < etapa ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 cursor-pointer' :
-                  'text-slate-400 cursor-default'
+                className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                  i === etapa
+                    ? 'bg-white text-indigo-900 shadow-md shadow-indigo-100/50 ring-2 ring-indigo-500/20 scale-[1.02]'
+                    : i < etapa
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/60 hover:bg-emerald-100/70 cursor-pointer active:scale-95'
+                    : 'text-slate-400 hover:text-slate-600 cursor-default'
                 }`}
               >
-                <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold ${
-                  i === etapa ? 'bg-white/20 text-white' :
-                  i < etapa ? 'bg-emerald-200 text-emerald-700' :
-                  'bg-slate-200 text-slate-500'
+                <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold transition-all duration-200 ${
+                  i === etapa
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : i < etapa
+                    ? 'bg-emerald-500 text-white'
+                    : 'bg-slate-200 text-slate-500'
                 }`}>
-                  {i < etapa ? <Check size={10} /> : i+1}
+                  {i < etapa ? <Check size={11} strokeWidth={3} /> : i + 1}
                 </span>
-                {e.titulo}
+                <span className="whitespace-nowrap">{e.titulo}</span>
               </button>
-              {i < ETAPAS.length - 1 && <ChevronRight size={14} className="mx-1 text-slate-200 shrink-0" />}
+              {i < ETAPAS.length - 1 && <ChevronRight size={14} className="mx-1 text-slate-300 shrink-0" />}
             </div>
           ))}
         </div>
@@ -818,25 +1065,130 @@ export default function StepperWizard({ equipamento, onVoltar }) {
         </div>
       )}
 
-      {/* Conteúdo da etapa */}
-      <div>
+      {/* Conteúdo da etapa com animação suave estilo Apple */}
+      <div key={etapa} className="animate-apple-step">
         {etapa === 0 && (
-          <DropzoneWizard titulo="Ficha de Ensaio (Excel)" descricao="Dados do cliente, programas e equipamento" extensao=".xlsx" icone={FileSpreadsheet} arquivos={ficha} onChange={setFicha} />
+          <div className="space-y-4">
+            <DropzoneWizard titulo="Ficha de Ensaio (Excel)" descricao="Dados do cliente, programas e equipamento" extensao=".xlsx" icone={FileSpreadsheet} arquivos={ficha} onChange={setFicha} />
+            
+            {ficha.length > 0 && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-indigo-100 bg-gradient-to-r from-indigo-50/80 via-white to-indigo-50/40 p-4 shadow-sm">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+                    <CheckCircle2 size={18} />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-800">
+                      Ficha de Ensaio carregada ({ficha[0].name})
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Você pode avançar logo para a próxima etapa ou conferir e ajustar os valores validados abaixo.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEtapa(1)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 transition-all shrink-0 active:scale-[0.98]"
+                >
+                  <span>Próxima etapa: Estudos</span>
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
+
+            {ficha.length > 0 && (
+              <MapeadorFichaVisual
+                arquivoFicha={ficha[0]}
+                mapeamento={mapeamentoCustomizado}
+                onChangeMapeamento={setMapeamentoCustomizado}
+                equipamentoId={equipamento?.id}
+              />
+            )}
+          </div>
         )}
         {etapa === 1 && (
-          <div className="space-y-3">
+          <div className="space-y-4">
             <DropzoneWizard titulo="Estudos de Temperatura (PDFs)" descricao="Arraste para reordenar — a ordem define o número do estudo no relatório" extensao=".pdf" icone={FileText} multiplo max={60} arquivos={estudos} onChange={setEstudos} />
+            
             <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3.5 text-xs text-blue-700 leading-relaxed">
               {equipamento?.id === 'camara' ? (
                 <><strong>💡 Dica para Câmaras Térmicas e Estufas (ValSuite):</strong> Anexe os relatórios de estatísticas com curvas e marcadores (ex: arquivos da pasta <em>Gráficos</em> do ValSuite). O ThermalGen extrairá automaticamente os marcadores de tempo de Abertura de Porta, Queda de Energia e os estudos de 24 horas.</>
+              ) : equipamento?.id === 'ultrassonica' ? (
+                <><strong>💡 Dica para Lavadora Ultrassônica:</strong> Para leitura automática de temperaturas dos ensaios em câmara vazia e com carga, anexe os relatórios de <strong>Estatísticas (Statistics Report)</strong> de cada estudo. Imagens e detalhamento das cargas serão extraídos diretamente do Anexo A.</>
               ) : (
                 <><strong>💡 Dica sobre relatórios de estudos (XValHP):</strong> Para leitura automática de temperaturas e letalidade A0, anexe os arquivos de <strong>Relatório de Estatísticas (Statistics Report)</strong>. Arquivos de curvas/gráficos (<strong>Trend Report / Gráficos</strong>) contêm apenas imagens visuais das curvas (podem ser anexados no Anexo A). Caso anexe apenas os gráficos aqui, preencha as temperaturas diretamente na tabela de Pré-visualização.</>
               )}
             </div>
+
+            {estudos.length > 0 && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50/80 via-white to-blue-50/40 p-4 shadow-sm">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
+                    <CheckCircle2 size={18} />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-800">
+                      {estudos.length} {estudos.length === 1 ? 'estudo anexado' : 'estudos anexados'}
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Você pode avançar logo para o Anexo A ou conferir os valores identificados de temperatura e ciclo abaixo.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEtapa(2)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 transition-all shrink-0 active:scale-[0.98]"
+                >
+                  <span>Próxima etapa: Anexo A</span>
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
+
+            {estudos.length > 0 && (
+              <InspecaoEstudos
+                arquivosEstudos={estudos}
+                equipamentoId={equipamento?.id}
+              />
+            )}
           </div>
         )}
         {etapa === 2 && (
-          <DropzoneWizard titulo="Anexo A (Word)" descricao="Gráficos e imagens do equipamento" extensao=".docx" icone={FileType2} arquivos={anexoA} onChange={setAnexoA} />
+          <div className="space-y-4">
+            <DropzoneWizard titulo="Anexo A (Word)" descricao="Gráficos e imagens do equipamento" extensao=".docx" icone={FileType2} arquivos={anexoA} onChange={setAnexoA} />
+            
+            {anexoA.length > 0 && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-violet-100 bg-gradient-to-r from-violet-50/80 via-white to-violet-50/40 p-4 shadow-sm">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white shadow-sm">
+                    <CheckCircle2 size={18} />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-800">
+                      Anexo A carregado ({anexoA[0].name})
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Você pode avançar logo ou conferir as imagens e gráficos extraídos do documento abaixo.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEtapa(3)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 transition-all shrink-0 active:scale-[0.98]"
+                >
+                  <span>Próxima etapa</span>
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
+
+            {anexoA.length > 0 && (
+              <InspecaoAnexoA arquivoAnexo={anexoA[0]} />
+            )}
+          </div>
         )}
         {etapa === 3 && (
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">

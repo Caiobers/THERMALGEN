@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   FlaskConical, Thermometer, Waves, Droplets,
   FileText, History, Settings, ChevronRight, Sparkles,
@@ -10,16 +10,38 @@ import StepperWizard from './components/StepperWizard.jsx';
 import Historico from './components/Historico.jsx';
 import TagsPanel from './components/TagsPanel.jsx';
 
-import { getHistorico } from './store.js';
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+  componentDidCatch(error, errorInfo) {
+    console.error('Erro de renderização capturado:', error, errorInfo);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-900 shadow-sm max-w-xl mx-auto my-8">
+          <h2 className="text-base font-bold text-rose-800">Ocorreu um erro na renderização</h2>
+          <p className="mt-1 text-xs text-rose-600 font-mono">{this.state.error?.message}</p>
+          <button
+            onClick={() => { this.setState({ hasError: false, error: null }); window.location.reload(); }}
+            className="mt-4 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 transition-colors shadow-sm"
+          >
+            Recarregar aplicação
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 // ── Tela de Início ─────────────────────────────────────────────────────────────
 function TelaInicio({ onNavegar }) {
-  const [historico, setHistorico] = useState([]);
-  
-  useEffect(() => {
-    setHistorico(getHistorico());
-  }, []);
-
   const cards = [
     {
       rotulo: 'Novo relatório',
@@ -40,7 +62,7 @@ function TelaInicio({ onNavegar }) {
       descricao: 'Visualize e gerencie as tags do template Word',
       icone: Wrench,
       cor: 'from-slate-500 to-slate-700',
-      acao: () => onNavegar('tags'),
+      acao: () => onNavegar('configuracoes'),
     },
   ];
 
@@ -91,20 +113,6 @@ function TelaInicio({ onNavegar }) {
           ))}
         </div>
       </div>
-
-      {/* Stats decorativas */}
-      <div className="grid grid-cols-3 gap-4">
-        {[
-          { label: 'Relatórios gerados', valor: String(historico.length) },
-          { label: 'Equipamentos cadastrados', valor: '1' },
-          { label: 'Template ativo', valor: 'Relatório Completo Esterilização' },
-        ].map(({ label, valor }) => (
-          <div key={label} className="rounded-2xl border border-slate-100 bg-slate-50 p-5">
-            <p className="text-2xl font-bold text-slate-900">{valor}</p>
-            <p className="mt-1 text-xs text-slate-500">{label}</p>
-          </div>
-        ))}
-      </div>
     </div>
   );
 }
@@ -114,7 +122,8 @@ const PAGE_TITLES = {
   inicio: { titulo: 'Início', sub: 'Bem-vindo ao ThermalGen' },
   equipamentos: { titulo: 'Equipamentos', sub: 'Selecione um equipamento para iniciar um relatório' },
   historico: { titulo: 'Histórico', sub: 'Todos os relatórios gerados pela plataforma' },
-  tags: { titulo: 'Campos do Template', sub: 'Tags disponíveis no modelo Word' },
+  configuracoes: { titulo: 'Configurações e Templates', sub: 'Templates Word cadastrados, detalhes dos modelos e tags ativas' },
+  tags: { titulo: 'Configurações e Templates', sub: 'Templates Word cadastrados, detalhes dos modelos e tags ativas' },
 };
 
 export default function App() {
@@ -153,13 +162,15 @@ export default function App() {
 
         {/* Conteúdo */}
         <div className={`flex-1 ${aba === 'wizard' ? 'p-8 max-w-5xl mx-auto w-full' : 'mx-auto max-w-6xl w-full p-8'}`}>
-          {aba === 'inicio' && <TelaInicio onNavegar={setAba} />}
-          {aba === 'equipamentos' && <EquipamentosGallery onSelecionarEquipamento={selecionarEquipamento} />}
-          {aba === 'wizard' && equipamentoSelecionado && (
-            <StepperWizard equipamento={equipamentoSelecionado} onVoltar={voltarDaWizard} />
-          )}
-          {aba === 'historico' && <Historico />}
-          {aba === 'tags' && <TagsPanel />}
+          <ErrorBoundary>
+            {aba === 'inicio' && <TelaInicio onNavegar={setAba} />}
+            {aba === 'equipamentos' && <EquipamentosGallery onSelecionarEquipamento={selecionarEquipamento} />}
+            {aba === 'wizard' && equipamentoSelecionado && (
+              <StepperWizard equipamento={equipamentoSelecionado} onVoltar={voltarDaWizard} />
+            )}
+            {aba === 'historico' && <Historico />}
+            {(aba === 'configuracoes' || aba === 'tags') && <TagsPanel />}
+          </ErrorBoundary>
         </div>
       </main>
     </div>

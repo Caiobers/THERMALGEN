@@ -15,13 +15,53 @@ NSMAP = {'w': W_NS, 'r': R_NS, 'a': A_NS, 'v': V_NS, 'o': O_NS, 'mc': MC_NS}
 def is_empty_p(elem):
     if etree.QName(elem).localname != 'p':
         return False
+    # Preserva se tiver quebra de página, quebra de seção ou objetos visuais
+    if elem.xpath('.//w:br | .//w:pageBreakBefore | .//w:sectPr | .//w:drawing | .//w:pict | .//w:object | .//a:blip | .//v:imagedata', namespaces=NSMAP):
+        return False
     txt = ''.join(elem.itertext()).strip()
     if txt:
         return False
-    # Preserva se tiver desenho, imagem, objeto ou forma
-    if elem.xpath('.//w:drawing | .//w:pict | .//w:object | .//a:blip | .//v:imagedata', namespaces=NSMAP):
-        return False
     return True
+
+def garantir_quebra_capa_e_tabelas(body):
+    """
+    Garante que a Capa (Página 1) termine com uma quebra de página limpa antes
+    da primeira tabela ('ELABORAÇÃO E REVISÃO - LTL' e 'REVISÃO E APROVAÇÃO - CLIENTE', Página 2),
+    e que ambas as tabelas de aprovação fiquem juntas na Página 2, sem quebra indevida entre elas.
+    """
+    all_tbls = body.findall(f'{{{W_NS}}}tbl')
+    if not all_tbls:
+        return
+
+    first_tbl = all_tbls[0]
+    tbl_idx = body.index(first_tbl)
+
+    # Remove parágrafos vazios redundantes logo antes da primeira tabela
+    while tbl_idx > 0 and is_empty_p(body[tbl_idx - 1]):
+        body.remove(body[tbl_idx - 1])
+        tbl_idx -= 1
+
+    # Verifica se o elemento imediatamente anterior já possui quebra de página
+    has_page_break = False
+    if tbl_idx > 0:
+        prev_elem = body[tbl_idx - 1]
+        if prev_elem.xpath('.//w:br[@w:type="page"] | .//w:pageBreakBefore', namespaces=NSMAP):
+            has_page_break = True
+
+    if not has_page_break:
+        # Insere a quebra de página oficial do Word antes da tabela de Elaboração
+        p_break = etree.Element(f'{{{W_NS}}}p')
+        r_break = etree.SubElement(p_break, f'{{{W_NS}}}r')
+        etree.SubElement(r_break, f'{{{W_NS}}}br', attrib={f'{{{W_NS}}}type': 'page'})
+        body.insert(tbl_idx, p_break)
+
+    # Se houver uma segunda tabela ('REVISÃO E APROVAÇÃO - CLIENTE'),
+    # garante que não haja quebra de página forçada dentro dela ou entre ela e a primeira,
+    # para que ambas permaneçam unidas e elegantes na Página 2
+    if len(all_tbls) > 1:
+        tbl_rev = all_tbls[1]
+        for br in tbl_rev.xpath('.//w:br[@w:type="page"]', namespaces=NSMAP):
+            br.getparent().remove(br)
 
 def colapsar_espacos_vazios(body):
     """
@@ -49,6 +89,65 @@ def colapsar_espacos_vazios(body):
             body.remove(p)
         except Exception:
             pass
+
+def formatar_tabela_resumo_estudos(body):
+    """
+    Na tabela 5.5 'Resumo dos resultados', garante que todas as células das linhas
+    de dados (especialmente a coluna 'Estudo', e também as demais) fiquem rigorosamente
+    formatadas em Arial 10, sem negrito (não bold), e sem qualquer realce amarelo/destaque.
+    """
+    for tbl in body.xpath('.//w:tbl', namespaces=NSMAP):
+        rows = tbl.xpath('.//w:tr', namespaces=NSMAP)
+        if len(rows) < 2:
+            continue
+        
+        # Identifica a tabela pelo cabeçalho (Row 0)
+        row0_cells = rows[0].xpath('.//w:tc', namespaces=NSMAP)
+        row0_text = [''.join(c.itertext()).strip().lower() for c in row0_cells]
+        
+        # Cabeçalho típico: ['estudo', 'programa' ou 'tipo de estudo', 'vazio/carga', 'resultado']
+        if not (len(row0_text) >= 4 and 'estudo' in row0_text[0] and ('resultado' in row0_text[-1] or 'vazio/carga' in row0_text[2])):
+            continue
+
+        # Para todas as linhas de dados (row 1 em diante)
+        for tr in rows[1:]:
+            cells = tr.xpath('.//w:tc', namespaces=NSMAP)
+            for tc in cells:
+                for p in tc.xpath('.//w:p', namespaces=NSMAP):
+                    pPr = p.find(f'{{{W_NS}}}pPr')
+                    if pPr is not None:
+                        p_rPr = pPr.find(f'{{{W_NS}}}rPr')
+                        if p_rPr is not None:
+                            for b in p_rPr.xpath('.//w:b | .//w:bCs', namespaces=NSMAP):
+                                p_rPr.remove(b)
+                    for r in p.xpath('.//w:r', namespaces=NSMAP):
+                        rPr = r.find(f'{{{W_NS}}}rPr')
+                        if rPr is None:
+                            rPr = etree.SubElement(r, f'{{{W_NS}}}rPr')
+                        
+                        # Remove negrito e destaques/amarelo
+                        for b in rPr.xpath('.//w:b | .//w:bCs | .//w:highlight', namespaces=NSMAP):
+                            rPr.remove(b)
+                            
+                        # Garante fonte Arial
+                        rFonts = rPr.find(f'{{{W_NS}}}rFonts')
+                        if rFonts is None:
+                            rFonts = etree.SubElement(rPr, f'{{{W_NS}}}rFonts')
+                        rFonts.attrib[f'{{{W_NS}}}ascii'] = 'Arial'
+                        rFonts.attrib[f'{{{W_NS}}}hAnsi'] = 'Arial'
+                        rFonts.attrib[f'{{{W_NS}}}cs'] = 'Arial'
+                        rFonts.attrib[f'{{{W_NS}}}eastAsia'] = 'Arial'
+                        
+                        # Garante tamanho Arial 10 (val="20" = 10 pt)
+                        sz = rPr.find(f'{{{W_NS}}}sz')
+                        if sz is None:
+                            sz = etree.SubElement(rPr, f'{{{W_NS}}}sz')
+                        sz.attrib[f'{{{W_NS}}}val'] = '20'
+                        
+                        szCs = rPr.find(f'{{{W_NS}}}szCs')
+                        if szCs is None:
+                            szCs = etree.SubElement(rPr, f'{{{W_NS}}}szCs')
+                        szCs.attrib[f'{{{W_NS}}}val'] = '20'
 
 def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
     if output_path is None:
@@ -199,8 +298,31 @@ def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
             placeholder_elem = rel_body[target_idx]
             rel_body.remove(placeholder_elem)
 
+    # Garante quebra de página da capa antes das tabelas de aprovação (Página 2)
+    garantir_quebra_capa_e_tabelas(rel_body)
+
+    # Formata a tabela 5.5 Resumo dos resultados (Arial 10, sem negrito)
+    formatar_tabela_resumo_estudos(rel_body)
+
     # Colapsa espaços vazios excessivos no corpo do relatório
     colapsar_espacos_vazios(rel_body)
+
+    # Remove qualquer destaque/realce amarelo em cabeçalhos (ex: ref LTL)
+    for fname in list(rel_files.keys()):
+        if 'header' in fname and fname.endswith('.xml'):
+            try:
+                h_root = etree.fromstring(rel_files[fname])
+                h_mod = False
+                for r in h_root.xpath('.//w:r', namespaces=NSMAP):
+                    rPr = r.find(f'{{{W_NS}}}rPr')
+                    if rPr is not None:
+                        for hl in rPr.findall(f'{{{W_NS}}}highlight'):
+                            rPr.remove(hl)
+                            h_mod = True
+                if h_mod:
+                    rel_files[fname] = etree.tostring(h_root, xml_declaration=True, encoding='UTF-8', standalone=True)
+            except Exception:
+                pass
 
     # Garante content-types para todas as extensões de imagem possíveis
     ct_root = etree.fromstring(rel_files['[Content_Types].xml'])

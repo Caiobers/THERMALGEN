@@ -15,9 +15,13 @@ function valorSimples(v) {
   return typeof v === 'string' ? v.trim() : v;
 }
 
-async function lerFicha(caminho) {
+async function lerFicha(origem) {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(caminho);
+  if (Buffer.isBuffer(origem)) {
+    await wb.xlsx.load(origem);
+  } else {
+    await wb.xlsx.readFile(origem);
+  }
 
   const abas = [];
   const grade = []; // { aba, endereco, linha, coluna, valor }

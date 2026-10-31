@@ -36,7 +36,7 @@ const EQUIPAMENTOS = [
     cor: 'from-cyan-500 to-blue-600',
     fundo: 'bg-cyan-50',
     borda: 'border-cyan-100',
-    status: 'em_construcao',
+    status: 'ativo',
     termoBusca: 'Ultrassônica',
   },
   {
@@ -83,13 +83,6 @@ export default function EquipamentosGallery({ onSelecionarEquipamento }) {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Equipamentos</h2>
-        <p className="mt-1 text-sm text-slate-500">
-          Selecione um equipamento para iniciar um novo relatório de qualificação térmica.
-        </p>
-      </div>
-
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-2">
         {equipamentosComStats.map((eq) => {
           const Icone = eq.icone;

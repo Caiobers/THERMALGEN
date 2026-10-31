@@ -1,11 +1,12 @@
 import {
-  FlaskConical, Home, Monitor, History, ChevronRight
+  FlaskConical, Home, Monitor, History, Settings, ChevronRight
 } from 'lucide-react';
 
 const NAV_ITEMS = [
-  { id: 'inicio',       rotulo: 'Início',        icone: Home },
-  { id: 'equipamentos', rotulo: 'Equipamentos',   icone: Monitor },
-  { id: 'historico',    rotulo: 'Histórico',      icone: History },
+  { id: 'inicio',        rotulo: 'Início',        icone: Home },
+  { id: 'equipamentos',  rotulo: 'Equipamentos',   icone: Monitor },
+  { id: 'historico',     rotulo: 'Histórico',      icone: History },
+  { id: 'configuracoes', rotulo: 'Configurações',  icone: Settings },
 ];
 
 export default function Sidebar({ aba, onTrocar }) {
@@ -29,14 +30,14 @@ export default function Sidebar({ aba, onTrocar }) {
             key={id}
             onClick={() => onTrocar(id)}
             className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150 ${
-              aba === id
+              aba === id || (id === 'configuracoes' && aba === 'tags')
                 ? 'bg-white/10 text-white shadow-sm'
                 : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
             }`}
           >
-            <Icone size={16} className={aba === id ? 'text-indigo-400' : 'text-slate-500'} />
+            <Icone size={16} className={aba === id || (id === 'configuracoes' && aba === 'tags') ? 'text-indigo-400' : 'text-slate-500'} />
             {rotulo}
-            {aba === id && <ChevronRight size={12} className="ml-auto text-indigo-400" />}
+            {(aba === id || (id === 'configuracoes' && aba === 'tags')) && <ChevronRight size={12} className="ml-auto text-indigo-400" />}
           </button>
         ))}
       </nav>

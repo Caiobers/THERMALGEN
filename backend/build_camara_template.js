@@ -24,15 +24,11 @@ for (let i = 7; i <= 22; i++) {
   docXml = docXml.replace(pListBase[i], pListAuto[i]);
 }
 
-// 2. Tabela 1 (Elaboração e Revisão LTL)
+// 2. Tabelas de Aprovação (Elaboração LTL + Revisão Cliente)
 const tblsBase = docXml.match(/<w:tbl\b[^>]*>[\s\S]*?<\/w:tbl>/g) || [];
-
-const tbl1Tagged = `<w:tbl><w:tblPr><w:tblW w:w="10495" w:type="dxa"/><w:tblInd w:w="-577" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid><w:gridCol w:w="2065"/><w:gridCol w:w="3971"/><w:gridCol w:w="284"/><w:gridCol w:w="2048"/><w:gridCol w:w="283"/><w:gridCol w:w="1844"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="397"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="6036" w:type="dxa"/><w:gridSpan w:val="2"/><w:shd w:val="clear" w:color="auto" w:fill="002060"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:jc w:val="center"/><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:b/><w:color w:val="FFFFFF"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:eastAsia="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:b/><w:color w:val="FFFFFF"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr><w:lastRenderedPageBreak/><w:t>ELABORAÇÃO E REVISÃO - LTL</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="284" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr><w:p/></w:tc><w:tc><w:tcPr><w:tcW w:w="4175" w:type="dxa"/><w:gridSpan w:val="3"/><w:shd w:val="clear" w:color="auto" w:fill="002060"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:jc w:val="center"/><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:b/><w:color w:val="FFFFFF"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:eastAsia="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:b/><w:color w:val="FFFFFF"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr><w:t>ASSINATURA ELETRÔNICA E DATA</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:trPr><w:trHeight w:val="900"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="6036" w:type="dxa"/><w:gridSpan w:val="2"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:eastAsia="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr><w:t>Nome: {elaborador_nome}</w:t><w:br/><w:t>Departamento: {elaborador_departamento}</w:t><w:br/><w:t>Responsabilidade: {elaborador_responsabilidade}</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="284" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr><w:p/></w:tc><w:tc><w:tcPr><w:tcW w:w="4175" w:type="dxa"/><w:gridSpan w:val="3"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:eastAsia="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr><w:t>Nome: {revisor_ltl_nome}</w:t><w:br/><w:t>Departamento: {revisor_ltl_depto}</w:t><w:br/><w:t>Responsabilidade: {revisor_ltl_resp}</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`;
-
-docXml = docXml.replace(tblsBase[0], tbl1Tagged);
-
-// 3. Tabela 2 (Revisão e Aprovação Cliente)
 const tblsAuto = docAutoXml.match(/<w:tbl\b[^>]*>[\s\S]*?<\/w:tbl>/g) || [];
+
+docXml = docXml.replace(tblsBase[0], tblsAuto[0]);
 docXml = docXml.replace(tblsBase[1], tblsAuto[1]);
 
 // 4. Seção 5.1 (Condições ambientais)
@@ -87,9 +83,14 @@ function processTable(xml, replacements) {
   return newXml;
 }
 
-// Tabela 24h
-let t24 = fs.readFileSync(path.join(__dirname, 'tbl_24h.xml'), 'utf8');
-t24 = processTable(t24, [
+// Extrai e prepara tabelas 24h, Abertura e Queda a partir do Relatório Completo de Câmaras Térmicas
+const pCompletoPath = 'C:/Users/Caio/Downloads/LTL - AMOSTRAS/31682_002794__Estufa de Secagem Fanem TAG CQL-111 L17T08L2026-31 (L/Relatório/Relatório Completo Câmaras térmicas.docx';
+const zipCompleto = new PizZip(fs.readFileSync(pCompletoPath));
+const docCompletoXml = zipCompleto.file('word/document.xml').asText();
+const tblsCompleto = docCompletoXml.match(/<w:tbl\b[^>]*>[\s\S]*?<\/w:tbl>/g) || [];
+
+// tblsCompleto[4] = 24h, [6] = Abertura, [7] = Queda
+let t24 = processTable(tblsCompleto[4], [
   { rIdx: 0, cIdx: 0, text: 'Estudo 24 horas ({tipo}) {setpoint}' },
   { rIdx: 1, cIdx: 1, text: '{inicio}' },
   { rIdx: 2, cIdx: 1, text: '{fim}' },
@@ -98,9 +99,7 @@ t24 = processTable(t24, [
   { rIdx: 4, cIdx: 2, text: '{t_media}ºC' },
 ]);
 
-// Tabela Abertura
-let tAb = fs.readFileSync(path.join(__dirname, 'tbl_abertura.xml'), 'utf8');
-tAb = processTable(tAb, [
+let tAb = processTable(tblsCompleto[6], [
   { rIdx: 0, cIdx: 0, text: 'Simulação de abertura de porta ({ap_setpoint})' },
   { rIdx: 1, cIdx: 1, text: '{ap_inicio}' },
   { rIdx: 2, cIdx: 1, text: '{ap_abertura}' },
@@ -120,9 +119,7 @@ tAb = processTable(tAb, [
   { rIdx: 11, cIdx: 1, text: '{ap_tempo_retorno}' },
 ]);
 
-// Tabela Queda
-let tQe = fs.readFileSync(path.join(__dirname, 'tbl_queda.xml'), 'utf8');
-tQe = processTable(tQe, [
+let tQe = processTable(tblsCompleto[7], [
   { rIdx: 0, cIdx: 0, text: 'Simulação de queda de energia ({qe_setpoint})' },
   { rIdx: 1, cIdx: 1, text: '{qe_inicio}' },
   { rIdx: 2, cIdx: 1, text: '{qe_queda}' },
