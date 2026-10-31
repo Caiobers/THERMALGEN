@@ -3,7 +3,7 @@ import {
   FileSpreadsheet, FileText, FileType2, GripVertical,
   UploadCloud, X, CheckCircle2, ChevronRight, ChevronLeft,
   Loader2, Download, Pencil, Check, AlertTriangle, Braces, Table2,
-  Save
+  Save, Image as ImageIcon, Sparkles, Eye
 } from 'lucide-react';
 import { buscarCamposManuais, buscarDados, enviarArquivos, gerarRelatorio } from '../api.js';
 import { getHistorico, setHistorico } from '../store.js';
@@ -118,7 +118,8 @@ function DropzoneWizard({ titulo, descricao, extensao, icone: Icone, multiplo = 
 }
 
 // ── Painel de Dados / Preview ─────────────────────────────────────────────────
-function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeDados }) {
+function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeDados, anexoImagens = [] }) {
+  const imagens = (anexoImagens && anexoImagens.length > 0) ? anexoImagens : (dados?.anexoImagens || []);
   const [modo, setModo] = useState('campos');
   const isLavadora = equipamentoId === 'termodesinfectora';
   const isCamara = equipamentoId === 'camara';
@@ -559,6 +560,61 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
               </div>
             </div>
           )}
+
+          {/* Imagens Identificadas no Anexo A */}
+          {imagens && imagens.length > 0 && (
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600">
+                    <ImageIcon size={14} />
+                  </div>
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                    Imagens Identificadas no Anexo A ({imagens.length})
+                  </h4>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 border border-emerald-100">
+                  <Check size={12} /> Prontas para inclusão
+                </span>
+              </div>
+              <div className="p-4">
+                <p className="mb-3 text-xs text-slate-500">
+                  As imagens abaixo foram detectadas no Anexo A e serão transferidas integralmente para o relatório Word:
+                </p>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+                  {imagens.map((img, i) => (
+                    <div key={i} className="group relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2.5 transition hover:shadow-md hover:border-indigo-200">
+                      <div className="relative flex h-40 w-full items-center justify-center overflow-hidden rounded-lg bg-white border border-slate-100">
+                        <img
+                          src={img.url}
+                          alt={img.nome}
+                          className="max-h-full max-w-full object-contain transition duration-200 group-hover:scale-105"
+                          loading="lazy"
+                        />
+                        <a
+                          href={img.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Visualizar imagem completa"
+                          className="absolute right-2 top-2 rounded-lg bg-slate-900/75 p-1.5 text-white opacity-0 transition group-hover:opacity-100 hover:bg-slate-900 shadow-sm"
+                        >
+                          <Eye size={14} />
+                        </a>
+                      </div>
+                      <div className="mt-2.5 flex items-center justify-between text-xs">
+                        <span className="font-mono font-medium text-slate-700 truncate" title={img.nome}>
+                          {img.nome}
+                        </span>
+                        <span className="text-slate-400 shrink-0 ml-2 font-mono text-[11px] bg-white px-1.5 py-0.5 rounded border border-slate-100">
+                          {img.tamanhoFormatado}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -608,13 +664,36 @@ export default function StepperWizard({ equipamento, onVoltar }) {
 
   async function gerar() {
     setErro('');
-    setCarregando('Gerando relatório Word…');
+    setCarregando('Gerando relatório para a Lulu');
     try {
-      const r = await gerarRelatorio(jobId, resultado.dados);
+      let r;
+      try {
+        r = await gerarRelatorio(jobId, resultado.dados);
+      } catch (initialErr) {
+        console.warn('Verificando se o relatório já foi concluído...', initialErr);
+        // Em caso de instabilidade transitória de rede enquanto o arquivo final é gravado,
+        // aguarda alguns instantes e verifica se o download já está disponível
+        let confirmado = false;
+        for (let i = 0; i < 5; i++) {
+          await new Promise(res => setTimeout(res, 800));
+          try {
+            const check = await fetch(`/api/jobs/${jobId}/download`, { method: 'HEAD' });
+            if (check.ok) {
+              r = { ok: true, download: `/api/jobs/${jobId}/download` };
+              confirmado = true;
+              break;
+            }
+          } catch (_) {}
+        }
+        if (!confirmado) throw initialErr;
+      }
       setDownload(r.download);
       setConcluido(true);
-    } catch(e) { setErro(e.message); }
-    finally { setCarregando(''); }
+    } catch(e) {
+      setErro(e.message);
+    } finally {
+      setCarregando('');
+    }
   }
 
   const progresso = Math.round(((etapa + 1) / ETAPAS.length) * 100);
@@ -732,7 +811,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
       </div>
 
       {/* Erro */}
-      {erro && (
+      {erro && !carregando && (
         <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4">
           <AlertTriangle size={16} className="shrink-0 text-rose-500 mt-0.5" />
           <p className="text-sm text-rose-700">{erro}</p>
@@ -783,6 +862,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
             dados={resultado.dados}
             avisos={resultado.avisos}
             editando={editando}
+            anexoImagens={resultado?.anexoImagens || resultado?.dados?.anexoImagens || []}
             onChangeDados={nd => setResultado({ ...resultado, dados: nd })}
           />
         )}
@@ -827,11 +907,47 @@ export default function StepperWizard({ equipamento, onVoltar }) {
           ) : (
             <button onClick={gerar} disabled={!!carregando}
               className="flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60 transition-all">
-              {carregando ? <><Loader2 size={16} className="animate-spin" /> {carregando}</> : <>{editando ? 'Salvar e Gerar' : 'Gerar relatório'} <Download size={16} /></>}
+              {carregando ? <><Loader2 size={16} className="animate-spin" /> Gerando relatório para a Lulu...</> : <>{editando ? 'Salvar e Gerar' : 'Gerar relatório'} <Download size={16} /></>}
             </button>
           )}
         </div>
       </div>
+
+      {/* Overlay animado: Gerando relatório para a Lulu */}
+      {carregando && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 transition-all">
+          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-100 bg-white p-8 text-center shadow-2xl">
+            {/* Ícone brilhante */}
+            <div className="relative mx-auto mb-6 flex h-20 w-20 items-center justify-center">
+              <div className="absolute inset-0 animate-ping rounded-full bg-indigo-400 opacity-20"></div>
+              <div className="absolute inset-0 animate-pulse rounded-full bg-gradient-to-tr from-indigo-500 to-violet-500 opacity-25"></div>
+              <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-200">
+                <Sparkles className="animate-spin text-amber-300" size={28} style={{ animationDuration: '4s' }} />
+              </div>
+            </div>
+
+            <h3 className="text-xl font-bold text-slate-800 tracking-tight">
+              Gerando relatório para a Lulu
+            </h3>
+            <p className="mt-2 text-xs text-slate-500 leading-relaxed">
+              Formatando tabelas em negrito e centralizadas, alinhando estudos e transferindo todos os conteúdos e imagens do Anexo A...
+            </p>
+
+            {/* Barra animada de progresso */}
+            <div className="mt-6">
+              <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div className="absolute top-0 bottom-0 left-0 w-1/2 rounded-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 animate-progress-shimmer"></div>
+              </div>
+              <div className="mt-3 flex items-center justify-between text-[11px] text-slate-400 font-medium">
+                <span className="flex items-center gap-1.5 text-indigo-600">
+                  <Loader2 size={12} className="animate-spin" /> Processando relatório Word
+                </span>
+                <span>Quase pronto...</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

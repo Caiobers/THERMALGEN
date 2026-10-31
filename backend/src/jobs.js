@@ -2,6 +2,7 @@
 // com os arquivos + um meta.json. Aqui ficam as funções que leem e processam.
 const fs = require('fs');
 const path = require('path');
+const PizZip = require('pizzip');
 const { PASTA_UPLOADS } = require('./config');
 const { lerFicha } = require('./extratores/xlsx');
 const { lerPdf } = require('./extratores/pdf');
@@ -22,6 +23,110 @@ function lerMeta(id) {
 
 function salvarMeta(id, meta) {
   fs.writeFileSync(path.join(pastaDoJob(id), 'meta.json'), JSON.stringify(meta, null, 2));
+}
+
+function formatarBytes(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function extrairImagensAnexoA(jobId, caminhoAnexo) {
+  if (!caminhoAnexo || !fs.existsSync(caminhoAnexo)) return [];
+
+  try {
+    const zip = new PizZip(fs.readFileSync(caminhoAnexo));
+
+    const relsFile = zip.file('word/_rels/document.xml.rels');
+    if (!relsFile) return [];
+    const relsXml = relsFile.asText();
+
+    const relMatches = [...relsXml.matchAll(/<Relationship\s+([^>]+)>/g)];
+    const mediaMap = {};
+    for (const match of relMatches) {
+      const attrs = match[1];
+      const idMatch = attrs.match(/Id="([^"]+)"/);
+      const targetMatch = attrs.match(/Target="([^"]+)"/);
+      const typeMatch = attrs.match(/Type="([^"]+)"/);
+      if (idMatch && targetMatch) {
+        const rId = idMatch[1];
+        const target = targetMatch[1];
+        const isImage = (typeMatch && typeMatch[1].includes('image')) || /\.(png|jpe?g|gif|bmp|webp|tiff?|emf|wmf)$/i.test(target);
+        if (isImage) {
+          mediaMap[rId] = target;
+        }
+      }
+    }
+
+    const docFile = zip.file('word/document.xml');
+    const docXml = docFile ? docFile.asText() : '';
+
+    const pastaImagens = path.join(pastaDoJob(jobId), 'anexo_imagens');
+    fs.mkdirSync(pastaImagens, { recursive: true });
+
+    const imagens = [];
+    const nomesVistos = new Set();
+
+    for (const [rId, target] of Object.entries(mediaMap)) {
+      // Prioriza imagens que estão referenciadas no documento
+      if (docXml && !docXml.includes(`"${rId}"`)) {
+        continue;
+      }
+
+      const rawBase = path.basename(target.replace(/\\/g, '/'));
+      let decodedBase = rawBase;
+      try {
+        decodedBase = decodeURIComponent(rawBase);
+      } catch (e) {}
+      const cleanName = path.basename(decodedBase);
+
+      if (nomesVistos.has(cleanName)) continue;
+      nomesVistos.add(cleanName);
+
+      let zFile = zip.file(`word/media/${rawBase}`) || zip.file(`word/media/${cleanName}`) || zip.file(target);
+      if (!zFile) {
+        const targetLower = cleanName.toLowerCase();
+        for (const fname in zip.files) {
+          if (fname.startsWith('word/media/') && fname.toLowerCase().endsWith(targetLower)) {
+            zFile = zip.files[fname];
+            break;
+          }
+        }
+      }
+
+      if (zFile) {
+        const buffer = zFile.asNodeBuffer();
+        const caminhoDestino = path.join(pastaImagens, cleanName);
+        fs.writeFileSync(caminhoDestino, buffer);
+
+        const ext = path.extname(cleanName).toLowerCase();
+        const tipoMime = {
+          '.png': 'image/png',
+          '.jpg': 'image/jpeg',
+          '.jpeg': 'image/jpeg',
+          '.gif': 'image/gif',
+          '.bmp': 'image/bmp',
+          '.webp': 'image/webp',
+          '.emf': 'image/x-emf',
+          '.wmf': 'image/x-wmf',
+        }[ext] || 'image/jpeg';
+
+        imagens.push({
+          id: rId,
+          nome: cleanName,
+          tamanhoBytes: buffer.length,
+          tamanhoFormatado: formatarBytes(buffer.length),
+          tipo: tipoMime,
+          url: `/api/jobs/${jobId}/anexo-imagem/${encodeURIComponent(cleanName)}`,
+        });
+      }
+    }
+
+    return imagens;
+  } catch (err) {
+    console.error(`Erro ao extrair imagens do Anexo A para job ${jobId}:`, err);
+    return [];
+  }
 }
 
 async function processarJob(id) {
@@ -73,12 +178,22 @@ async function processarJob(id) {
   });
   avisos.push(...avisosMapa);
 
-  // O Anexo A agora é processado via Python COM diretamente no Word gerado (ver server.js)
+  // Extrai imagens do Anexo A para pré-visualização no pré-validador
+  let anexoImagens = [];
+  if (meta.anexoA && fs.existsSync(meta.anexoA.caminho)) {
+    anexoImagens = extrairImagensAnexoA(id, meta.anexoA.caminho);
+  }
+  dados.anexoImagens = anexoImagens;
 
-  // Guarda o bruto em disco (você pode baixar e me mandar para ajustarmos o mapeamento).
+  if (dados.numero_relatorio && dados.numero_relatorio !== meta.numero_relatorio) {
+    meta.numero_relatorio = dados.numero_relatorio;
+    salvarMeta(id, meta);
+  }
+
+  // Guarda o bruto em disco
   fs.writeFileSync(path.join(pastaDoJob(id), 'bruto.json'), JSON.stringify(bruto, null, 2));
 
-  return { dados, avisos, bruto, arquivos: resumoArquivos(meta) };
+  return { dados, avisos, bruto, arquivos: resumoArquivos(meta), anexoImagens };
 }
 
 function resumoArquivos(meta) {
@@ -89,4 +204,4 @@ function resumoArquivos(meta) {
   };
 }
 
-module.exports = { pastaDoJob, lerMeta, salvarMeta, processarJob, resumoArquivos };
+module.exports = { pastaDoJob, lerMeta, salvarMeta, processarJob, resumoArquivos, extrairImagensAnexoA };
