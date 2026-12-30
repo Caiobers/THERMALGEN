@@ -593,11 +593,15 @@ function parearPorConteudo(fichas, pdfs, escolhidos, avisos) {
   }
   for (const l of r.faltam) avisos.push(`Estudo ${l.numero}${daFicha(l)}: está na ficha, mas não veio PDF com a data e o programa dele.`);
   if (r.sobras.length) avisos.push(`Linhas da ficha fora do ensaio: ${r.sobras.map((l) => `${l.numero}${daFicha(l)}`).join(', ')} (sem programa, sem data e sem PDF próprio).`);
-  const pdfDe = (p) => ({ id: p.id, nome: p.nome, data: p.ensaio?.data || null });
+  const pdfDe = (p) => ({ id: p.id, nome: p.nome, data: p.ensaio?.data || null, produto: [p.ensaio?.produto, p.valsuite?.secaoTexto].filter(Boolean).join(' · ').replace(/_/g, ' ') });
+  // A pergunta da ordem continua na tela, com todas as linhas, depois de respondida.
+  const semEscolha = Object.keys(escolhidos).length ? ligar(linhas, pdfs, { numeroDoEstudo }).porOrdem : [];
+  const naOrdem = [...semEscolha, ...r.porOrdem.filter((x) => !semEscolha.some((y) => y.linha === x.linha)).map((x) => ({ ...x, grupo: `r${x.grupo}` }))]
+    .map((x) => ({ ...x, pdf: r.pares.find((y) => y.linha === x.linha)?.pdf })).filter((x) => x.pdf);
   return {
     pares, estudos,
     ligacao: {
-      porOrdem: r.porOrdem.map(({ linha, pdf, grupo }) => ({ chave: linha.chave, grupo, ficha: linha.ficha + 1, numero_ficha: linha.numero, numero: numeroDe.get(linha), pdf: pdfDe(pdf) })),
+      porOrdem: naOrdem.map(({ linha, pdf, grupo }) => ({ chave: linha.chave, grupo, ficha: linha.ficha + 1, numero_ficha: linha.numero, numero: numeroDe.get(linha), pdf: pdfDe(pdf) })),
       duvidas: r.duvidas.map(({ linha, candidatos }) => ({
         chave: linha.chave, ficha: linha.ficha + 1, numero_ficha: linha.numero, numero: numeroDe.get(linha),
         programa: linha.programa, data: linha.data, tipo: linha.tipo, candidatos: candidatos.map(pdfDe),

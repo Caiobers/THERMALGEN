@@ -280,7 +280,7 @@ function montarFases(subSecoes) {
 function identificarEnsaio(texto) {
   const r = nomeEData(texto);
   // Quem rodou o ensaio, no ValSuite. Se o campo estiver vazio, a linha seguinte é outro rótulo.
-  const operador = texto.match(/^\s*Operador:[ \t]*([^\n\r:]*)$/im)?.[1].trim();
+  const operador = texto.match(/^\s*Operador:[ \t]*([^\n\r:]*)$/im)?.[1].replace(/\s+/g, ' ').trim();
   return operador && /\p{L}{2}/u.test(operador) ? { ...r, operador } : r;
 }
 

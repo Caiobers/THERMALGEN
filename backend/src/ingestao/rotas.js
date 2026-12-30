@@ -98,6 +98,11 @@ async function gerarPacote(id, rascunho) {
       const tag = p.campo.caminho.split('.').pop();
       if (tag !== 'conclusao_manual') dados[tag] = '[PENDENTE]';
     }
+    // Pergunta ainda sem resposta e sem valor nenhum
+    for (const q of r.pendencias.filter((p) => !p.confirmado).flatMap((p) => p.perguntas || [])) {
+      const tag = /^(manuais|correcoes\.campos)\.(\w+)$/.exec(q.caminho.join('.'))?.[2];
+      if (tag && ['', '-'].includes(String(dados[tag] ?? '').trim())) dados[tag] = '[PENDENTE]';
+    }
     for (const e of dados.estudos || []) {
       for (const c of ['t_min', 't_max', 't_media']) if (!e[c] || e[c] === '-') e[c] = '[PENDENTE]';
     }

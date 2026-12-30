@@ -169,6 +169,31 @@ test('a dúvida diz com quem validar: quem rodou o estudo, o nome digitado ou "o
   assert.match(ver(['Ana'], 'Caio')('fichas_diferem_ambiente_umidade'), /validar com Caio sobre/);
 });
 
+test('ajustes das perguntas: ordem trocada, nome curto do técnico, programas e carga parecida', () => {
+  const pdfs = PDFS();
+  ['Ana', 'Ana  Souza', 'Ana Souza', 'Beto', 'Beto'].forEach((n, i) => { pdfs[i].ensaio.operador = n; });
+  const itens = [{ id: 'x', tipo: 'anexo_a', nome: 'x.docx', pasta: 'p', ext: '.docx', info: { cargas: [{ programa: '02 Uniformes', material: 'Pacotes' }, { programa: '07 - Líquidos', material: 'Meio' }] } }];
+  const ver = (escolhas = {}) => {
+    const { dados, avisos, ...leitura } = juntar([A(), B()], pdfs, { escolhas });
+    const meta = { zipNome: 'x.zip', itens, manuais: {}, estudos: [], recusados: [], equipamentoId: 'autoclave', escolhas: { ficha: 'todas', ...escolhas }, fichas: [{ id: 'a' }, { id: 'b' }], anexos: [{ id: 'x' }], anexoA: { id: 'x' }, ajustes: {} };
+    const p = levantarPendencias({ meta, dados, avisos, ficha: A(), pdfs, leitura, numeroDoArquivo: () => null });
+    return (c) => p.find((x) => x.codigo === c);
+  };
+  let v = ver();
+  assert.match(v('ligacao_na_ordem').validarCom, /com Beto sobre/);
+  assert.match(v('fichas_diferem_ambiente_umidade').validarCom, /com Ana Souza ou Beto sobre/);
+  assert.match(v('anexo_programa_ausente').validarCom, /com Beto sobre/);
+  assert.equal(v('anexo_programa_ausente').perguntas[0].opcoes[0].valor, 'Mesma carga do programa 07 - Líquidos');
+  const orfao = v('programa_desconhecido').perguntas.find((q) => q.rotulo === 'Prog 03 Inst 01');
+  assert.deepEqual([orfao.opcoes[0].valor, orfao.caminho[2], orfao.tambem.map((c) => c[2])], ['Prog 03 Inst 01', '1', ['2']]);
+
+  // trocar o PDF de um estudo troca os dois, e a pergunta continua inteira
+  const outro = v('ligacao_na_ordem').perguntas[0].opcoes[1];
+  v = ver({ ligacoes: { 'F2-1': outro.valor, [outro.mais[0][0][2]]: outro.mais[0][1] } });
+  assert.deepEqual(v('ligacao_na_ordem').perguntas.map((q) => [q.atual, q.opcoes.find((o) => o.origem).valor]), [['id-05_Autoclave.pdf', 'id-05_Autoclave.pdf'], ['id-04_Autoclave.pdf', 'id-04_Autoclave.pdf']]);
+  assert.equal(ver({ ligacoes: { 'F2-1': 'id-04_Autoclave.pdf' } })('ligacao_na_ordem').perguntas.length, 2);
+});
+
 test('usar juntas: escolha no zip, troca do zip e Word desatualizado', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-duas-'));
   for (const [k, n] of [['PASTA_UPLOADS', 'u'], ['PASTA_SAIDA', 's'], ['PASTA_DADOS', 'd']]) { cfg[k] = path.join(tmp, n); fs.mkdirSync(cfg[k]); }

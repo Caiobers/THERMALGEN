@@ -107,7 +107,7 @@ function Pergunta({ q, id, escolhido, aoResponder }) {
         <div className="mt-2 flex items-center gap-2">
           <input
             id={id} aria-label={`${q.rotulo ? `${q.rotulo}: ` : ''}digitar outro valor`} placeholder={`${q.opcoes.length ? 'Ou digite outro' : 'Digite'}${regra ? ` (${regra.dica})` : ''}`}
-            className={`${entrada} ${digitado ? 'border-emerald-500 bg-emerald-50' : ''}`} value={texto}
+            className={`${entrada} ${digitado ? '!border-emerald-500 !bg-emerald-50' : ''}`} value={texto}
             onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && usar()}
           />
           <button type="button" disabled={!valido || texto.trim() === escolhido} onClick={usar} className={`${secundario} shrink-0 !px-3 !py-2 !text-xs`}>Usar este</button>
@@ -123,6 +123,7 @@ function Perguntas({ p, aoAjustar }) {
   const falta = p.perguntas.filter((q) => !q.respondido).length;
   const responder = (q, valor, o) => {
     let corpo = montar(q.caminho, valor);
+    for (const c of q.tambem || []) corpo = juntar(corpo, montar(c, valor));
     for (const [c, v] of o?.mais || []) corpo = juntar(corpo, montar(c, v));
     aoAjustar({ ...corpo, ...(p.porChave ? { confirmar: [p.chave] } : {}) });
   };
