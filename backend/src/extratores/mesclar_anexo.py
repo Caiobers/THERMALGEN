@@ -144,6 +144,49 @@ def titulo_sem_numero(p):
         etree.SubElement(rpr, w('szCs'), {w('val'): '20'})
         r.insert(0, rpr)
 
+def tirar_fotos_vazias(elementos):
+    """Tira o quadro azul que o Word mostra onde ninguém colou a foto."""
+    saida, tirou = [], False
+    for e in elementos:
+        vazias = [s for s in e.xpath('descendant-or-self::w:sdt', namespaces=NSMAP)
+                  if s.xpath('w:sdtPr[w:picture and w:showingPlcHdr]', namespaces=NSMAP)]
+        tirou = tirou or bool(vazias)
+        if e in vazias:
+            continue
+        for s in vazias:
+            pai = s.getparent()
+            linha = next(s.iterancestors(w('tr')), None)
+            pai.remove(s)
+            if pai.tag == w('tc') and pai.find(w('p')) is None:
+                pai.append(etree.Element(w('p')))
+            if linha is not None and not texto_visivel(linha).strip() \
+                    and not linha.xpath('.//w:drawing | .//w:pict', namespaces=NSMAP):
+                tabela = linha.getparent()
+                if tabela is not None and tabela.tag == w('tbl'):
+                    tabela.remove(linha)
+        if e.tag == w('tbl') and e.find('.//' + w('tr')) is None:
+            continue
+        saida.append(e)
+
+    # seção "câmara vazia" que só tinha o espaço da foto sai inteira
+    eh_titulo = lambda e: bool(re.match(r'apresenta o posicionamento|detalhe (da )?montagem|identificacao do equipamento',
+                                        simplificar(texto_visivel(e))))
+    prontas, i = [], 0
+    while i < len(saida):
+        j = i + 1
+        if eh_titulo(saida[i]) and 'vazi' in simplificar(texto_visivel(saida[i])):
+            while j < len(saida) and not eh_titulo(saida[j]):
+                j += 1
+            secao = saida[i:j]
+            tem_imagem = any(x.xpath('.//w:drawing | .//w:pict', namespaces=NSMAP) for x in secao)
+            if not tem_imagem and tirou:
+                i = j
+                continue
+        prontas.extend(saida[i:j])
+        i = j
+    return prontas
+
+
 def organizar_anexo(elementos):
     """
     No Anexo A a separação de páginas é feita com parágrafos vazios e as etiquetas
@@ -397,7 +440,7 @@ def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
         while raw_elements and is_empty_p(raw_elements[-1]):
             raw_elements.pop()
 
-        elements_to_copy = organizar_anexo(raw_elements)
+        elements_to_copy = organizar_anexo(tirar_fotos_vazias(raw_elements))
         importar_numeracao(rel_files, rel_rels_root, anexo_path, elements_to_copy)
         print(f'Total de elementos copiados do Anexo A: {len(elements_to_copy)}')
 

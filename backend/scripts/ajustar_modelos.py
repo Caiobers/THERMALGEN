@@ -506,6 +506,41 @@ def ultrassonica():
     m.salvar()
 
 
+def ultrassonica_quadros():
+    """Valores no centro, um espaço entre os quadros e sensores só quando houver."""
+    m = Modelo('modelo_ultrassonica.docx')
+    if '{#tem_sensores}' in texto(m.raiz):
+        return print('já ajustado: ultrassonica (quadros)')
+    marca = m.achar('{#estudos}')
+    sensores = m.achar('Sensores utilizados')
+    m.tag_antes(sensores, '{#tem_sensores}', marca)
+    m.tag_depois(sensores, '{/tem_sensores}', marca)
+    for tbl in m.corpo.iter(q('tbl')):
+        if '{t_min}' not in texto(tbl) and '{#estudos}' not in texto(tbl):
+            continue
+        for p in tbl.iter(q('p')):
+            ppr = p.find(q('pPr'))
+            if ppr is None:
+                ppr = etree.Element(q('pPr'))
+                p.insert(0, ppr)
+            jc = ppr.find(q('jc'))
+            if jc is None:
+                jc = etree.Element(q('jc'))
+                rpr = ppr.find(q('rPr'))
+                ppr.insert(len(ppr) if rpr is None else list(ppr).index(rpr), jc)
+            jc.set(q('val'), 'center')
+        if tbl.getparent() is m.corpo and '{t_min}' in texto(tbl):
+            tbl.addnext(etree.Element(q('p')))
+    # o título do índice caía no fim da página das assinaturas
+    indice = next(p for p in m.corpo.iter(q('p')) if re.fullmatch(r'[ÍI]NDICE', texto(p).strip()))
+    ppr = indice.find(q('pPr'))
+    if ppr is None:
+        ppr = etree.Element(q('pPr'))
+        indice.insert(0, ppr)
+    ppr.insert(1 if ppr.find(q('pStyle')) is not None else 0, etree.Element(q('pageBreakBefore')))
+    m.salvar()
+
+
 if __name__ == '__main__':
     lavadora()
     autoclave()
@@ -513,4 +548,5 @@ if __name__ == '__main__':
     camara_estudos()
     ultrassonica()
     ultrassonica_insumos()
+    ultrassonica_quadros()
     peroxido()

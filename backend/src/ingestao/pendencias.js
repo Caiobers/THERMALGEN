@@ -103,7 +103,7 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo 
   if (avisos.some((a) => /usei a ordem dos arquivos/.test(a))) {
     add('conferir', 'ligacao_por_ordem', 'estudos', 'Os PDFs não têm o número do estudo no nome', 'Liguei cada PDF ao estudo pela ordem dos arquivos. Confira a tabela de estudos.');
   }
-  avisos.filter((a) => /^Linhas da ficha fora do ensaio/.test(a)).forEach((a) => add('conferir', 'linhas_sobrando', 'dados', 'Linhas da ficha que não usei', `${a.replace(/^Linhas da ficha fora do ensaio/, 'Linhas')}. Parecem sobra de outro ensaio.`));
+  avisos.filter((a) => /^Linhas da ficha fora do ensaio/.test(a)).forEach((a) => add('conferir', 'linhas_sobrando', 'dados', 'Linhas da ficha que não usei', `${a.replace(/^Linhas da ficha fora do ensaio/, 'Linhas').replace(/\.$/, '')}. Parecem sobra de outro ensaio.`));
   const trocados = pdfs.filter((x) => { const [a, b] = [numeroNoNome(x.nome), numeroNoNome(x.ensaio?.nome)]; return a && b && a !== b; });
   if (trocados.length) add('conferir', 'numero_interno', 'estudos', 'Número do estudo diferente dentro do PDF', `${trocados.map((x) => `${x.nome}: por dentro diz ${x.ensaio.nome}`).join('; ')}. Usei o número do nome do arquivo.`);
   const copias = meta.itens.filter((i) => i.repetidoDe && /dados/i.test(i.pasta.split('/').pop()) && meta.itens.find((x) => x.id === i.repetidoDe)?.pasta !== i.pasta && meta.itens.find((x) => x.id === i.repetidoDe)?.tipo === 'estatistica');
@@ -309,6 +309,9 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo 
   }
   if (eq === 'ultrassonica' && vazio(dados.material_lavado)) add('falta', 'campo_material_lavado', 'dados', 'Falta: material lavado', 'Não está na ficha.', campo('manuais.material_lavado', 'Material lavado'));
 
+  const anexo = meta.itens.find((i) => i.id === meta.anexoA?.id)?.info;
+  if (anexo?.fotosVazias) add('conferir', 'anexo_foto_vazia', 'arquivos', 'O Anexo A tem espaço de foto sem foto', `${anexo.fotosVazias} no arquivo. Tirei do relatório. Se faltou uma foto, cole no Anexo A e envie de novo.`);
+  if (anexo?.etiquetasSoltas) add('conferir', 'anexo_etiquetas', 'arquivos', 'O Anexo A tem etiquetas de sensor fora da foto', 'Estão abaixo do quadro da foto e podem empurrar a "Obs." para outra página. Se não são usadas, apague do Anexo A.');
   const cargasVazias = meta.itens.find((i) => i.id === meta.anexoA?.id)?.info;
   if (ficha && cargasVazias?.temVazio && daFicha.length && !daFicha.some(ehVazio)) add('conferir', 'anexo_vazio', 'arquivos', 'O Anexo A mostra câmara vazia, mas não há estudo vazio', 'Essa parte vai para o relatório como está no Anexo. Se não se aplica, tire do arquivo.');
 

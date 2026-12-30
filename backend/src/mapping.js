@@ -380,7 +380,7 @@ function extrairDadosFichaCodigos(ficha) {
     sistema_validador: [get('IN-001'), get('IN-002')].filter(Boolean).join(' / '),
 
     // Comentários
-    comentarios: get('CM-001'),
+    comentarios: String(get('CM-001') ?? '').replace(/[ \t\u00a0]{2,}/g, ' ').trim(),
   };
 
   // 2. Programas do Equipamento
@@ -668,6 +668,11 @@ function montarEstudos(tabelas, pdfs, avisos, equipamentoId) {
 
     lista.push(item);
   }
+  // O PDF omite o zero final ("2,131"): no quadro todas as pressões têm as mesmas casas
+  const pressoes = ['p_min', 'p_max', 'p_media'];
+  const casas = (v) => (/^-?\d+,\d+$/.test(v || '') ? v.split(',')[1].length : 0);
+  const maior = Math.max(0, ...lista.flatMap((e) => pressoes.map((c) => casas(e[c]))));
+  for (const e of lista) for (const c of pressoes) if (casas(e[c])) e[c] = e[c] + '0'.repeat(maior - casas(e[c]));
   return lista;
 }
 

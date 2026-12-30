@@ -49,6 +49,7 @@ function comparar(meta, dados) {
   const pronto = meta.itens.find((x) => x.tipo === 'relatorio_final' && x.ext === '.docx');
   if (!pronto) return ['sem relatório .docx pronto no zip'];
   const quadros = quadrosDoRelatorio(pronto.caminho);
+  if (!Object.keys(quadros).length) return ['o relatório pronto não tem quadros "Estudo N": confira os números à mão'];
   const difs = [];
   for (const e of dados.estudos) {
     const texto = quadros[e.numero];

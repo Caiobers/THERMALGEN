@@ -68,20 +68,55 @@ function arrumarIndice(xml) {
   return xml.slice(0, linhas[0].inicio) + prontas.join('') + xml.slice(linhas[linhas.length - 1].fim);
 }
 
+// Prende o parágrafo ao seguinte: os dois ficam na mesma página.
+function prender(p) {
+  if (/<w:keepNext/.test(p)) return p;
+  if (/<w:pStyle [^>]*\/>/.test(p)) return p.replace(/(<w:pStyle [^>]*\/>)/, '$1<w:keepNext/>');
+  if (/<w:pPr>/.test(p)) return p.replace('<w:pPr>', '<w:pPr><w:keepNext/>');
+  return p.replace(/^(<w:p(?: [^>]*)?>)/, '$1<w:pPr><w:keepNext/></w:pPr>');
+}
+
 // Mantém cada quadro "Estudo N" inteiro na mesma página: todas as linhas, menos
-// a última, ficam presas à seguinte.
+// a última, ficam presas à seguinte. No resumo, o cabeçalho se repete em cada
+// página e não fica com uma linha só.
 function manterQuadrosJuntos(xml) {
   return xml.replace(/<w:tbl>(?:(?!<w:tbl>)[\s\S])*?<\/w:tbl>/g, (tbl) => {
-    if (!/^Estudo\s*\d+/i.test(texto(tbl)) || !/M[ií]nima/.test(texto(tbl))) return tbl;
+    const t = texto(tbl);
     const linhas = tbl.split(/(?=<w:tr[ >])/);
-    return linhas
-      .map((l, i) => (i === 0 || i === linhas.length - 1 ? l : l.replace(/<w:p(?: [^>]*)?>(?:(?!<\/w:p>)[\s\S])*/g, (p) => {
-        if (/<w:keepNext/.test(p)) return p;
-        if (/<w:pStyle [^>]*\/>/.test(p)) return p.replace(/(<w:pStyle [^>]*\/>)/, '$1<w:keepNext/>');
-        if (/<w:pPr>/.test(p)) return p.replace('<w:pPr>', '<w:pPr><w:keepNext/>');
-        return p.replace(/^(<w:p(?: [^>]*)?>)/, '$1<w:pPr><w:keepNext/></w:pPr>');
-      })))
+    const presas = (de, ate) => linhas
+      .map((l, i) => (i < de || i > ate ? l : l.replace(/<w:p(?: [^>]*)?>(?:(?!<\/w:p>)[\s\S])*/g, prender)))
       .join('');
+    if (/^Estudo\s*\d+/i.test(t) && /M[ií]nima/.test(t)) return presas(1, linhas.length - 2);
+    if (/^Estudo(Programa|Tipo de Estudo)Vazio\/Carga/i.test(t)) {
+      if (!/<w:tblHeader/.test(linhas[1])) {
+        linhas[1] = /<w:trPr>/.test(linhas[1])
+          ? linhas[1].replace('</w:trPr>', '<w:tblHeader/></w:trPr>')
+          : linhas[1].replace(/^(<w:tr(?: [^>]*)?>(?:<w:tblPrEx>[\s\S]*?<\/w:tblPrEx>)?)/, '$1<w:trPr><w:tblHeader/></w:trPr>');
+      }
+      return presas(1, Math.min(3, linhas.length - 2));
+    }
+    return tbl;
+  });
+}
+
+// Trechos curtos que não podem se partir entre páginas.
+function manterTrechosJuntos(xml) {
+  let bloco = null;
+  const titulo = (p, t) => (/<w:pStyle w:val="Ttulo1"/.test(p) ? chave(t) : null);
+  return xml.replace(PARAGRAFO, (p) => {
+    const t = texto(p).trim();
+    // justificado com quebra de linha manual espalha as palavras pela linha
+    if (/<w:br\/>/.test(p) && /<w:jc w:val="both"\/>/.test(p)) p = p.replace('<w:jc w:val="both"/>', '<w:jc w:val="left"/>');
+    if (titulo(p, t)) bloco = titulo(p, t) === 'anexos' ? 'anexos' : null;
+    else if (/^(Indicador|Integrador) (Microbiológico|Químico)/i.test(t)) bloco = 'insumo';
+    else if (/^O cálculo do tempo equivalente/i.test(t)) bloco = 'formula';
+    const fim = (bloco === 'insumo' && /^Validade/i.test(t)) || (bloco === 'formula' && /^Onde/i.test(t)) || /<w:sectPr/.test(p);
+    const prende = (bloco && !fim)
+      || /^Critérios? de aceitação:?$/i.test(t)
+      || /^Temperatura máxima ≤/.test(t)
+      || /^Todos os critérios de aceitação foram atendidos|^\[PENDENTE: a conclusão/.test(t);
+    if (fim) bloco = null;
+    return prende ? prender(p) : p;
   });
 }
 
@@ -90,10 +125,10 @@ function darAcabamento(caminho) {
   for (const nome of Object.keys(zip.files).filter((n) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(n))) {
     const antes = zip.file(nome).asText();
     let xml = antes.replace(/<w:highlight [^>]*\/>/g, '');
-    if (nome === 'word/document.xml') xml = manterQuadrosJuntos(arrumarIndice(xml));
+    if (nome === 'word/document.xml') xml = manterTrechosJuntos(manterQuadrosJuntos(arrumarIndice(xml)));
     if (xml !== antes) zip.file(nome, xml);
   }
   fs.writeFileSync(caminho, zip.generate({ type: 'nodebuffer', compression: 'DEFLATE' }));
 }
 
-module.exports = { darAcabamento, arrumarIndice };
+module.exports = { darAcabamento, arrumarIndice, manterQuadrosJuntos, manterTrechosJuntos };

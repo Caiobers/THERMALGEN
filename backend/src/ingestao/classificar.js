@@ -141,6 +141,21 @@ const textoXml = (x) =>
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'");
 
 // Anexo A: "Detalhe montagem da carga | Instrumental | Programa | P1 ..."
+// Espaços de foto do Word em que ninguém colou a imagem.
+const fotosVazias = (xml) => [...xml.matchAll(/<w:sdtPr>(?:(?!<\/w:sdtPr>)[\s\S])*<\/w:sdtPr>/g)].filter((m) => /<w:picture\b/.test(m[0]) && /<w:showingPlcHdr/.test(m[0])).length;
+
+// Etiquetas de sensor presas a uma linha vazia depois do quadro da foto: em geral
+// sobraram de outra montagem e empurram a "Obs." para a página seguinte.
+function etiquetasSoltas(xml) {
+  let n = 0;
+  for (const parte of xml.split('</w:tbl>').slice(1)) {
+    const ate = parte.search(/<w:tbl>|<w:t[ >](?:(?!<w:txbxContent)[\s\S])*?Obs/);
+    const trecho = ate < 0 ? '' : parte.slice(0, ate);
+    if (/Obs/.test(parte.slice(ate, ate + 400))) n += (trecho.match(/<wp:anchor /g) || []).length;
+  }
+  return n;
+}
+
 function cargasDoAnexo(xml) {
   const cargas = [];
   for (const cel of celulasPorTabela(xml)) {
@@ -166,7 +181,7 @@ function classificarDocx(item) {
       : { tipo: 'relatorio_final' };
   }
   if (/posicionamento dos sensores/.test(n) || /detalhe (da )?montagem da carga/.test(n)) {
-    return { tipo: 'anexo_a', info: { cargas: cargasDoAnexo(xml), temVazio: /sensores nos estudos (em|de) camara vazi/.test(n), imagens: Object.keys(zip.files).filter((f) => /^word\/media\/./.test(f)).length } };
+    return { tipo: 'anexo_a', info: { cargas: cargasDoAnexo(xml), temVazio: /sensores nos estudos (em|de) camara vazi/.test(n), fotosVazias: fotosVazias(xml), etiquetasSoltas: etiquetasSoltas(xml), imagens: Object.keys(zip.files).filter((f) => /^word\/media\/./.test(f)).length } };
   }
   if (/antes e depois da lavagem|eficiencia da limpeza/.test(n) || /evid[eê]ncia/i.test(item.nome)) return { tipo: 'evidencias' };
   if (/anexo\s*a\b/i.test(item.nome)) return { tipo: 'anexo_a', info: { cargas: [], imagens: 0 } };
