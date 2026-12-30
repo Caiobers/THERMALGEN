@@ -59,7 +59,7 @@ const CAMPOS = {
   elaborador_responsabilidade: { origem: 'fixo', valor: 'Elaboração' },
 
   // O revisor muda de um relatório para outro: a pessoa pode trocar na tela.
-  revisor_ltl_nome:             { origem: 'manual', rotulo: 'Revisor LTL - Nome', padrao: 'Thiago Gomes' },
+  revisor_ltl_nome:             { origem: 'manual', rotulo: 'Revisor LTL - Nome', padrao: 'Victor Marques' },
   revisor_ltl_depto:            { origem: 'manual', rotulo: 'Revisor LTL - Departamento', padrao: 'Qualidade' },
   revisor_ltl_resp:             { origem: 'manual', rotulo: 'Revisor LTL - Responsabilidade', padrao: 'Revisão' },
 
@@ -869,7 +869,7 @@ function juntarCampos(listas, nomes = []) {
 
 // ---- Função principal -------------------------------------------------------
 // `fichas` são as fichas que se complementam; `ficha` é o caso comum, de uma só.
-function montarDados({ ficha, fichas, pdfs, manuais = {}, equipamentoId, customMapeamento = {}, correcoes = {}, escolhas = {} }) {
+function montarDados({ ficha, fichas, pdfs, manuais = {}, equipamentoId, customMapeamento = {}, correcoes = {}, escolhas = {}, achados }) {
   const avisos = [];
   const lidas = (fichas?.length ? fichas : ficha ? [ficha] : []).map((f) => lerUmaFicha(f, avisos));
   if (lidas.length > 1) lidas.sort((a, b) => (primeiraData(a) === primeiraData(b) ? 0 : primeiraData(a) - primeiraData(b)));
@@ -929,8 +929,23 @@ function montarDados({ ficha, fichas, pdfs, manuais = {}, equipamentoId, customM
   const original = lerCampos({ ...ctx, manuais: {} }, []);
   diferencas.push(...original.diferencas);
 
+  // O que a ficha deixou vazio e outro arquivo do zip traz.
+  const origens = {};
+  const completar = (tag, achado) => {
+    if (!achado?.valor || !['', '-', CAMPOS[tag].padrao].includes(String(dados[tag] ?? '').trim())) return;
+    dados[tag] = achado.valor;
+    origens[tag] = achado.origem;
+  };
+  if (achados) ['numero_relatorio', 'cliente_nome'].forEach((tag) => completar(tag, achados[tag]));
+
   for (const [tag, valor] of Object.entries(correcoes.campos || {})) {
     if (campoSeAplica(tag, equipamentoId)) dados[tag] = String(valor ?? '').trim();
+  }
+
+  if (achados) {
+    const doCliente = require('./ingestao/identificacao').enderecosDoCliente(achados.enderecos, dados.cliente_nome);
+    if (doCliente.length === 1) completar('cliente_endereco', doCliente[0]); // com dois, a pessoa escolhe
+    for (const tag of Object.keys(origens)) if (correcoes.campos?.[tag]) delete origens[tag];
   }
 
   // Tags adicionais do mapeamento customizado
@@ -1095,7 +1110,7 @@ function montarDados({ ficha, fichas, pdfs, manuais = {}, equipamentoId, customM
   }
 
   return {
-    dados: prepararParaTemplate(dados, equipamentoId), avisos, ligacao, diferencas, semProgramaNemData, original: original.dados, estudosOriginais,
+    dados: prepararParaTemplate(dados, equipamentoId), avisos, ligacao, diferencas, semProgramaNemData, original: original.dados, estudosOriginais, origens,
     fichasLidas: lidas.map((f) => ({ nome: f.nome, quantidade: f.quantidade, estudos: f.estudos.filter((e) => e.programa || e.resultado || e.data).length })),
   };
 }

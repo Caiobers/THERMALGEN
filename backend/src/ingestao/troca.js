@@ -21,7 +21,7 @@ const ROTULOS = {
 // `automatico` é o meta já preparado com os ajustes vazios.
 function valoresDosArquivos(automatico, { fichas, pdfs }) {
   const { dados } = montarDados({
-    fichas, escolhas: automatico.escolhas || {}, pdfs: structuredClone(pdfs), manuais: automatico.manuais, equipamentoId: automatico.equipamentoId, correcoes: {},
+    fichas, escolhas: automatico.escolhas || {}, pdfs: structuredClone(pdfs), manuais: automatico.manuais, equipamentoId: automatico.equipamentoId, correcoes: {}, achados: automatico.achados,
   });
   return { dados, materiais: automatico.manuais.materiais || {} };
 }
@@ -94,4 +94,4 @@ function levarConfirmacoes(confirmados = [], antes, depois, anexoMudou) {
   });
 }
 
-module.exports = { valoresDosArquivos, acharConflitos, sinaisDeOutro, levarEscolhas, levarConfirmacoes, ler, igual, limpo, TODAS };
+module.exports = { numeroNoZip, valoresDosArquivos, acharConflitos, sinaisDeOutro, levarEscolhas, levarConfirmacoes, ler, igual, limpo, TODAS };
