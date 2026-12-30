@@ -279,12 +279,12 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo 
     const nomes = [raiz, ...pdfs.map((x) => x.ensaio?.nome || x.nome), ...originais.map((i) => i.nome)];
     const achar = (re) => [...new Set(nomes.map((n) => n.replace(/_/g, ' ').match(re)?.[1]).filter(Boolean))];
     const series = achar(/\bNS\s*([A-Z0-9][A-Z0-9.]*\d)/i).filter((x) => compacto(x) !== compacto(dados.equipamento_serie));
-    if (series.length) add('conferir', 'serie_divergente', 'dados', 'Número de série não bate', `Ficha: ${dados.equipamento_serie || 'vazio'}. Nos nomes dos arquivos: ${lista(series)}.`, campo('correcoes.campos.equipamento_serie', 'Número de série', { valor: dados.equipamento_serie }));
-    else if (!vazio(dados.equipamento_serie) && !achar(/\bNS\s*([A-Z0-9][A-Z0-9.]*\d)/i).length) {
+    if (series.length) add('conferir', 'serie_divergente', 'dados', 'Número de série não bate', `No relatório: ${dados.equipamento_serie || 'vazio'}. Nos nomes dos arquivos: ${lista(series)}.`, campo('correcoes.campos.equipamento_serie', 'Número de série', { valor: dados.equipamento_serie }));
+    else if (!vazio(dados.equipamento_serie) && !meta.correcoes?.campos?.equipamento_serie && !achar(/\bNS\s*([A-Z0-9][A-Z0-9.]*\d)/i).length) {
       add('conferir', 'serie_foto', 'dados', 'Confira o número de série com a foto da placa', `Ficha: ${dados.equipamento_serie}. Nenhum outro arquivo confirma esse número.${verFotos}`, campo('correcoes.campos.equipamento_serie', 'Número de série', { valor: dados.equipamento_serie }));
     }
     const tags = achar(/\bTAG\.?\s*([A-Z0-9][A-Z0-9\-]*\d)/i).filter((x) => compacto(x) !== compacto(dados.equipamento_tag));
-    if (tags.length) add('conferir', 'tag_divergente', 'dados', 'TAG não bate', `Ficha: ${dados.equipamento_tag || 'vazia'}. Nos nomes dos arquivos: ${lista(tags)}.`, campo('correcoes.campos.equipamento_tag', 'TAG', { valor: dados.equipamento_tag }));
+    if (tags.length) add('conferir', 'tag_divergente', 'dados', 'TAG não bate', `No relatório: ${dados.equipamento_tag || 'vazia'}. Nos nomes dos arquivos: ${lista(tags)}.`, campo('correcoes.campos.equipamento_tag', 'TAG', { valor: dados.equipamento_tag }));
     const amb = num(dados.ambiente_temperatura);
     if (amb !== null && (amb < 10 || amb > 35)) add('conferir', 'ambiente', 'dados', 'Temperatura ambiente fora do normal', `A ficha diz ${dados.ambiente_temperatura}.`, campo('correcoes.campos.ambiente_temperatura', 'Temperatura ambiente', { valor: dados.ambiente_temperatura }));
     const c46 = ficha.grade.find((c) => c.endereco === 'C46' && /^\d+$/.test(String(c.valor)))?.valor;

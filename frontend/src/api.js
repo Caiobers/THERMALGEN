@@ -52,3 +52,33 @@ export const buscarTagsDoTemplate = async () => resposta(await fetch('/api/templ
 export const buscarTemplates = async () => resposta(await fetch('/api/templates'));
 export const buscarCamposManuais = async (equipamentoId) =>
   resposta(await fetch(`/api/manuais${equipamentoId ? `?equipamentoId=${equipamentoId}` : ''}`));
+
+// ── Envio por .zip único ─────────────────────────────────────────────────────
+const json = (corpo) => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(corpo),
+});
+
+// XMLHttpRequest porque o fetch não informa o andamento do envio.
+export function enviarPacote(arquivo, aoAvancar) {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append('pacote', arquivo);
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/pacotes');
+    x.upload.onprogress = (e) => e.lengthComputable && aoAvancar?.(e.loaded / e.total);
+    x.onerror = () => reject(new Error('Não consegui falar com o ThermalGen. Ele está ligado?'));
+    x.onload = () => {
+      let r = {};
+      try { r = JSON.parse(x.responseText); } catch { /* resposta vazia */ }
+      if (x.status >= 200 && x.status < 300) resolve(r);
+      else reject(new Error(r.erro || `Erro ${x.status}`));
+    };
+    x.send(form);
+  });
+}
+export const buscarPacote = async (id) => resposta(await fetch(`/api/pacotes/${id}`));
+export const ajustarPacote = async (id, corpo) => resposta(await fetch(`/api/pacotes/${id}/ajustes`, json(corpo)));
+export const gerarPacote = async (id, rascunho = false) => resposta(await fetch(`/api/pacotes/${id}/gerar`, json({ rascunho })));
+export const urlItemPacote = (id, item) => `/api/pacotes/${id}/itens/${item}`;

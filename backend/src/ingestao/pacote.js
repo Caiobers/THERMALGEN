@@ -108,7 +108,13 @@ function prepararManuais(meta) {
     ...Object.fromEntries(Object.entries(digitados).filter(([, v]) => v !== '' && v !== null)),
     materiais,
   };
-  meta.correcoes = meta.ajustes?.correcoes || {};
+  // Correção apagada na tela = volta a valer o que veio nos arquivos.
+  const c = meta.ajustes?.correcoes || {};
+  const preenchidos = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== '' && v !== null));
+  meta.correcoes = {
+    campos: preenchidos(c.campos),
+    estudos: Object.fromEntries(Object.entries(c.estudos || {}).map(([n, v]) => [n, preenchidos(v)])),
+  };
 }
 
 async function criarPacote(id, caminhoZip, zipNome) {

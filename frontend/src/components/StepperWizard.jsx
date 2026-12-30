@@ -9,7 +9,7 @@ import { buscarCamposManuais, buscarDados, enviarArquivos, gerarRelatorio } from
 import MapeadorFichaVisual from './MapeadorFichaVisual.jsx';
 import InspecaoEstudos from './InspecaoEstudos.jsx';
 import InspecaoAnexoA from './InspecaoAnexoA.jsx';
-import { getHistorico, setHistorico } from '../store.js';
+import { ROTULO_SITUACAO, getHistorico, setHistorico } from '../store.js';
 
 // ... (Omitindo DropzoneWizard e PreviewPanel por serem longos, vou usar replace no trecho final)
 
@@ -860,6 +860,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
         if (!confirmado) throw initialErr;
       }
       setDownload(r.download);
+      setSituacao(r.situacao || '');
       if (r.previewPdf) setPreviewPdf(r.previewPdf);
       setConcluido(true);
     } catch(e) {
@@ -872,6 +873,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
   const progresso = Math.round(((etapa + 1) / ETAPAS.length) * 100);
 
   const [salvo, setSalvo] = useState(false);
+  const [situacao, setSituacao] = useState('');
 
   function salvarNoHistorico() {
     if (salvo) return;
@@ -882,7 +884,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
       equipamento: resultado.dados.equipamento_nome || equipamento.nome,
       data: new Date().toLocaleDateString('pt-BR'),
       usuario: 'Usuário',
-      status: 'Aprovado',
+      status: ROTULO_SITUACAO[situacao] || 'Rascunho',
       downloadUrl: download
     };
     setHistorico([novo, ...historico]);

@@ -1,9 +1,10 @@
 import {
-  FlaskConical, Home, Monitor, History, Settings, ChevronRight
+  FlaskConical, FileArchive, Home, Monitor, History, Settings, ChevronRight
 } from 'lucide-react';
 
 const NAV_ITEMS = [
   { id: 'inicio',        rotulo: 'Início',        icone: Home },
+  { id: 'zip',           rotulo: 'Novo relatório', icone: FileArchive },
   { id: 'equipamentos',  rotulo: 'Equipamentos',   icone: Monitor },
   { id: 'historico',     rotulo: 'Histórico',      icone: History },
   { id: 'configuracoes', rotulo: 'Configurações',  icone: Settings },
