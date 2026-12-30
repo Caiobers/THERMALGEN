@@ -5,6 +5,7 @@ import {
   FlaskConical, Thermometer, Droplets, Waves, BookOpen
 } from 'lucide-react';
 import { buscarTemplates } from '../api';
+import { equipamento } from '../equipamentos.js';
 
 const ICONES = {
   autoclave: FlaskConical,
@@ -117,7 +118,7 @@ export default function TagsPanel() {
               >
                 <div>
                   <div className="flex items-center justify-between mb-3">
-                    <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${tpl.cor} shadow text-white`}>
+                    <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${equipamento(tpl.id)?.cor || tpl.cor} shadow text-white`}>
                       <Icone size={20} />
                     </div>
                     {ativo ? (

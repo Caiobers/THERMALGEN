@@ -14,6 +14,8 @@ const { lerPdf } = require('./src/extratores/pdf');
 const PizZip = require('pizzip');
 const { listarTagsDoTemplate } = require('./src/gerador');
 const { gerarJob } = require('./src/gerar_job');
+const historico = require('./src/historico');
+const { situacaoDoWord } = require('./src/gerado');
 const { rodarPython } = require('./src/python');
 const { listarTemplates, obterCaminhoTemplate } = require('./src/templates_info');
 
@@ -98,6 +100,20 @@ app.get('/api/templates/:id/download', (req, res) => {
 
 // Envio por zip único
 app.use('/api/pacotes', require('./src/ingestao/rotas'));
+
+// ---------- Histórico ----------
+const doHistorico = (fn) => (req, res) => {
+  try { res.json(fn(req) ?? { ok: true }); } catch (e) {
+    if (!e.status) console.error('[ERRO /api/historico]', e);
+    res.status(e.status || 500).json({ erro: e.message });
+  }
+};
+app.get('/api/historico', doHistorico(() => ({ itens: historico.listar() })));
+app.post('/api/historico', doHistorico((req) => historico.criarManual(req.body)));
+app.post('/api/historico/importar', doHistorico((req) => historico.importar(req.body?.itens)));
+app.patch('/api/historico/:id', doHistorico((req) => historico.editar(req.params.id, req.body)));
+app.delete('/api/historico/:id', doHistorico((req) => historico.marcarExcluido(req.params.id, true)));
+app.post('/api/historico/:id/restaurar', doHistorico((req) => historico.marcarExcluido(req.params.id, false)));
 
 // Tags encontradas dentro do template Word
 app.get('/api/template/tags', (req, res) => {
@@ -380,7 +396,10 @@ app.get('/api/jobs/:id/bruto', async (req, res) => {
 // 3) Gerar o .docx
 app.post('/api/jobs/:id/gerar', async (req, res) => {
   try {
-    res.json(await gerarJob(req.params.id, req.body?.dados));
+    const dados = req.body?.dados || (await processarJob(req.params.id)).dados;
+    const g = await gerarJob(req.params.id, dados);
+    historico.registrar(req.params.id, dados, lerMeta(req.params.id)?.equipamentoId);
+    res.json(g);
   } catch (e) {
     console.error('[ERRO /api/jobs/:id/gerar]', e);
     res.status(e.status || 500).json({ erro: e.message });
@@ -451,7 +470,7 @@ app.get('/api/jobs/:id/download', (req, res) => {
     // Nome do arquivo ao ser exportado: "[Referencia LTL] + [Tipo do Equipamento].docx"
     const nomeLimpoRef = String(refLTL).trim().replace(/[\\/:*?"<>|]/g, '-');
     const nomeLimpoTipo = String(tipo).trim().replace(/[\\/:*?"<>|]/g, '-');
-    const nomeArquivo = `${meta.rascunho ? 'RASCUNHO - ' : ''}${nomeLimpoRef} - ${nomeLimpoTipo}.docx`;
+    const nomeArquivo = `${situacaoDoWord(meta)?.desatualizado ? 'DESATUALIZADO - ' : ''}${meta.rascunho ? 'RASCUNHO - ' : ''}${nomeLimpoRef} - ${nomeLimpoTipo}.docx`;
     
     res.download(arquivo, nomeArquivo);
   } catch (e) {

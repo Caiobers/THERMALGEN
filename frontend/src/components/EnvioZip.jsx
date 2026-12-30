@@ -1,19 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AlertCircle, Check, CheckCircle2, ChevronDown, ClipboardCopy, Download, Eye,
-  FileArchive, Info, Loader2, Plus, RefreshCw, Trash2, UploadCloud, X, XCircle,
+  AlertCircle, AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, ClipboardCopy, Download, Eye,
+  FileArchive, Info, Loader2, Plus, RefreshCw, Trash2, X, XCircle,
 } from 'lucide-react';
-import { ajustarPacote, buscarPacote, enviarPacote, gerarPacote, urlItemPacote } from '../api.js';
-import { ROTULO_SITUACAO, getHistorico, setHistorico } from '../store.js';
+import { ajustarPacote, buscarPacote, gerarPacote, trocarPacote, urlItemPacote } from '../api.js';
+import { EQUIPAMENTOS } from '../equipamentos.js';
+import { Erro, botao, caixa, entrada, primario, secundario, zipValido } from '../ui.jsx';
 
-const ABERTO_KEY = 'thermalgen_pacote_aberto';
-const EQUIPAMENTOS = [
-  ['termodesinfectora', 'Lavadora Termodesinfectora'],
-  ['ultrassonica', 'Lavadora Ultrassônica'],
-  ['autoclave', 'Autoclave a vapor'],
-  ['peroxido', 'Autoclave de peróxido'],
-  ['camara', 'Câmara Térmica / Estufa'],
-];
+const ROTULO_SITUACAO = { aprovado: 'aprovado', reprovado: 'reprovado', pendente: 'rascunho', rascunho: 'rascunho' };
 const TESTES = [
   ['soil', 'Soil Test'],
   ['proteina', 'Residual de proteína'],
@@ -38,13 +32,15 @@ const CAMPOS = [
   ['manuais', 'certificado_validador', 'Certificado do validador'],
   ['manuais', 'a0_temperatura_minima', 'A0 conta a partir de (°C)', ['termodesinfectora']],
   ['manuais', 'revisor_ltl_nome', 'Revisor (LTL)'],
+  ['correcoes.campos', 'aprovador1_nome', 'Responsável no cliente'],
+  ['manuais', 'material_lavado', 'Material lavado', ['ultrassonica']],
+  ['manuais', 'f0_minimo_requerido', 'F0 mínimo requerido (minutos)', ['autoclave']],
+  ['manuais', 'transdutor_pressao', 'Transdutor de pressão', ['autoclave']],
+  ['manuais', 'calibracao_transdutor', 'Certificado do transdutor', ['autoclave']],
+  ...[['indicador_micro', 'Indicador microbiológico'], ['integrador_quimico', 'Integrador químico']].flatMap(([pref, rot]) => (
+    ['fabricante', 'modelo', 'lote', 'validade'].map((c) => ['manuais', `${pref}_${c}`, `${rot}: ${c}`, ['autoclave', 'peroxido']])
+  )),
 ];
-
-const caixa = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm';
-const entrada = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100';
-const botao = 'inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
-const primario = `${botao} bg-indigo-600 text-white hover:bg-indigo-700`;
-const secundario = `${botao} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`;
 
 const partes = (c) => (Array.isArray(c) ? c : c.split('.'));
 const montar = (caminho, valor) => partes(caminho).reduceRight((v, k) => ({ [k]: v }), valor);
@@ -75,18 +71,19 @@ function Campo({ id, rotulo, valor, sugestao, longo, aoSalvar }) {
   );
 }
 
-function Pendencia({ p, dados, aoAjustar }) {
-  const cor = p.nivel === 'falta' ? 'border-l-rose-500' : p.confirmado ? 'border-l-emerald-500' : 'border-l-amber-500';
+function Pendencia({ p, dados, escolhas, aoAjustar }) {
+  const cor = p.resolvido ? 'border-l-emerald-500' : p.nivel === 'falta' ? 'border-l-rose-500' : p.confirmado ? 'border-l-emerald-500' : 'border-l-amber-500';
   const idCampo = `p-${p.chave}`;
   return (
     <li className={`border-l-4 ${cor} bg-white px-5 py-4`}>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-slate-900">{p.titulo}</p>
-          <p className="mt-0.5 text-sm text-slate-600 break-words">{p.detalhe}</p>
-          {p.comoResolver && <p className="mt-1 text-sm text-slate-600"><strong className="font-medium text-slate-800">Como resolver:</strong> {p.comoResolver}</p>}
+          <p className="text-sm font-semibold text-slate-900">{p.resolvido ? p.titulo.replace(/^Falta: /, '') : p.titulo}</p>
+          {!p.resolvido && <p className="mt-0.5 text-sm text-slate-600 break-words">{p.detalhe}</p>}
+          {!p.resolvido && p.comoResolver && <p className="mt-1 text-sm text-slate-600"><strong className="font-medium text-slate-800">Como resolver:</strong> {p.comoResolver}</p>}
         </div>
-        {p.nivel === 'conferir' && (
+        {p.resolvido && <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-emerald-800"><Check size={14} /> Preenchido</span>}
+        {!p.resolvido && p.nivel === 'conferir' && (
           <button
             type="button"
             aria-pressed={p.confirmado}
@@ -112,7 +109,7 @@ function Pendencia({ p, dados, aoAjustar }) {
         {p.opcoes && (
           <div className="space-y-2">
             {p.opcoes.map((o) => (
-              <button key={o.id} type="button" onClick={() => aoAjustar({ escolhas: montar(p.escolha, o.id) })} className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-left text-sm hover:border-indigo-400 hover:bg-indigo-50">
+              <button key={o.id} type="button" onClick={() => aoAjustar({ escolhas: montar(p.escolha, o.id) })} aria-pressed={ler(escolhas, p.escolha) === o.id} className={`block w-full rounded-lg border px-3 py-2 text-left text-sm hover:border-indigo-400 hover:bg-indigo-50 ${ler(escolhas, p.escolha) === o.id ? 'border-emerald-500 bg-emerald-50' : 'border-slate-300'}`}>
                 <span className="font-medium text-slate-800">{o.nome}</span>
                 <span className="block text-xs text-slate-500">{o.pasta}</span>
               </button>
@@ -222,89 +219,77 @@ function Secao({ titulo, resumo, aberta = false, children }) {
   );
 }
 
-function Envio({ aoEnviar, erro }) {
-  const ref = useRef(null);
-  const [sobre, setSobre] = useState(false);
-  return (
-    <div className="space-y-4">
-      {erro && <Erro texto={erro} />}
-      <button
-        type="button"
-        onClick={() => ref.current.click()}
-        onDragOver={(e) => { e.preventDefault(); setSobre(true); }}
-        onDragLeave={() => setSobre(false)}
-        onDrop={(e) => { e.preventDefault(); setSobre(false); aoEnviar(e.dataTransfer.files[0]); }}
-        className={`flex w-full flex-col items-center gap-3 rounded-2xl border-2 border-dashed px-6 py-20 text-center transition-colors ${sobre ? 'border-indigo-500 bg-indigo-50' : 'border-slate-300 bg-white hover:border-indigo-400'}`}
-      >
-        <UploadCloud size={36} className="text-indigo-600" />
-        <span className="text-base font-semibold text-slate-900">Arraste o .zip aqui ou clique para escolher</span>
-        <span className="max-w-md text-sm text-slate-600">Um zip por equipamento, do jeito que o técnico mandou. Os arquivos ficam neste computador.</span>
-      </button>
-      <input ref={ref} type="file" accept=".zip" className="hidden" onChange={(e) => { aoEnviar(e.target.files[0]); e.target.value = ''; }} />
-    </div>
-  );
-}
-
-const Erro = ({ texto }) => (
-  <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-    <AlertCircle size={18} className="mt-0.5 shrink-0" /> <span>{texto}</span>
-  </div>
-);
-
-export default function EnvioZip() {
-  const [id, setId] = useState(() => localStorage.getItem(ABERTO_KEY));
+export default function EnvioZip({ id }) {
   const [r, setR] = useState(null);
-  const [andamento, setAndamento] = useState(id ? { etapa: 'Reabrindo o último envio' } : null);
+  const [andamento, setAndamento] = useState({ etapa: 'Abrindo o relatório' });
   const [erro, setErro] = useState('');
+  const [fatal, setFatal] = useState(null); // não abriu: { texto, tentar }
   const [salvando, setSalvando] = useState(false);
-  const [gerado, setGerado] = useState(null);
+  const [semSalvar, setSemSalvar] = useState('');
+  const [gerando, setGerando] = useState(false);
+  const [avisosGeracao, setAvisosGeracao] = useState([]);
+  const [trocado, setTrocado] = useState(false);
   const [copiado, setCopiado] = useState(false);
-  const fila = useRef(Promise.resolve());
+  const fila = useRef([]);
+  const enviando = useRef(null);
+  const posicao = useRef(new Map());
+  const escolherZip = useRef(null);
+  const topo = useRef(null);
 
-  const recomecar = useCallback((msg = '') => {
-    localStorage.removeItem(ABERTO_KEY);
-    setId(null); setR(null); setGerado(null); setAndamento(null); setErro(msg);
-  }, []);
-
-  // Acompanha o processamento até a revisão ficar pronta.
+  // Acompanha a leitura do zip até a revisão ficar pronta.
   useEffect(() => {
-    if (!id || r) return undefined;
+    if (r || fatal || andamento?.enviando) return undefined;
     let vivo = true;
     let timer;
     const olhar = async () => {
       try {
         const x = await buscarPacote(id);
         if (!vivo) return;
-        if (x.estado === 'pronto') { setR(x); setAndamento(null); }
-        else if (x.estado === 'erro') recomecar(x.erro);
-        else { setAndamento(x); timer = setTimeout(olhar, 700); }
+        if (x.estado === 'pronto') { setR(x); setAndamento(null); return; }
+        if (x.estado === 'erro' && !x.troca) { setFatal({ texto: x.erro }); return; }
+        if (x.estado === 'erro') { setErro(x.erro); setTrocado(false); } else setAndamento(x);
+        timer = setTimeout(olhar, 700);
       } catch (e) {
-        if (vivo) recomecar(/não encontrado/i.test(e.message) ? '' : e.message);
+        if (vivo) setFatal(e.status === 404 || e.status === 400 ? { texto: 'Este relatório não está mais neste computador.' } : { texto: e.message, tentar: true });
       }
     };
     olhar();
     return () => { vivo = false; clearTimeout(timer); };
-  }, [id, r, recomecar]);
+  }, [id, r, fatal, andamento?.enviando]);
 
-  async function enviar(arquivo) {
-    if (!arquivo) return;
-    if (!/\.zip$/i.test(arquivo.name)) { setErro('Envie um arquivo .zip. Se for .rar ou .7z, compacte de novo como ZIP.'); return; }
-    setErro('');
-    setAndamento({ etapa: 'Enviando o zip', feito: 0, total: 1 });
-    try {
-      const { id: novo } = await enviarPacote(arquivo, (f) => setAndamento({ etapa: 'Enviando o zip', feito: f, total: 1 }));
-      localStorage.setItem(ABERTO_KEY, novo);
-      setR(null);
-      setId(novo);
-    } catch (e) {
-      recomecar(e.message);
-    }
+  // Fechar a aba com algo por salvar pede confirmação do navegador.
+  useEffect(() => {
+    const f = (e) => { if (fila.current.length) e.preventDefault(); };
+    window.addEventListener('beforeunload', f);
+    return () => window.removeEventListener('beforeunload', f);
+  }, []);
+
+  // Um ajuste de cada vez, na ordem em que a pessoa fez. Sem conexão, a fila
+  // para e guarda o que falta salvar.
+  function esvaziarFila() {
+    enviando.current ||= (async () => {
+      setSalvando(true);
+      setSemSalvar('');
+      while (fila.current.length) {
+        try {
+          const x = await ajustarPacote(id, fila.current[0]);
+          fila.current.shift();
+          if (!fila.current.length) setR(x);
+        } catch (e) {
+          if (e.semConexao) { setSemSalvar(e.message); break; }
+          fila.current.shift();
+          setErro(e.message);
+        }
+      }
+      setSalvando(false);
+      enviando.current = null;
+      return !fila.current.length;
+    })();
+    return enviando.current;
   }
 
-  // Um ajuste de cada vez, na ordem em que a pessoa fez.
   function ajustar(corpo) {
-    setSalvando(true);
-    setGerado(null);
+    setErro('');
     // Mostra a marcação na hora; a resposta do servidor confirma logo depois.
     setR((x) => ({
       ...x,
@@ -314,53 +299,83 @@ export default function EnvioZip() {
         confirmado: corpo.confirmar?.includes(p.chave) || (p.confirmado && !corpo.desconfirmar?.includes(p.chave)),
       })),
     }));
-    fila.current = fila.current.then(async () => {
-      try { setR(await ajustarPacote(id, corpo)); setErro(''); } catch (e) { setErro(e.message); }
-    });
-    const minha = fila.current;
-    minha.then(() => { if (fila.current === minha) setSalvando(false); });
+    fila.current.push(corpo);
+    esvaziarFila();
   }
+
+  const mostrarErro = (msg) => { setErro(msg); topo.current?.scrollIntoView({ behavior: 'smooth' }); };
 
   async function gerar(rascunho) {
     setErro('');
-    setSalvando(true);
+    if (!(await esvaziarFila())) return;
+    setGerando(true);
     try {
-      await fila.current;
       const g = await gerarPacote(id, rascunho);
-      setGerado(g);
-      const item = {
-        id, cliente: r.dados.cliente_nome || 'Cliente não informado',
-        equipamento: r.dados.equipamento_nome || EQUIPAMENTOS.find(([e]) => e === r.equipamentoId)?.[1],
-        data: new Date().toLocaleDateString('pt-BR'), usuario: 'Usuário',
-        status: ROTULO_SITUACAO[g.situacao] || 'Rascunho', downloadUrl: g.download,
-      };
-      setHistorico([item, ...getHistorico().filter((h) => h.id !== id)]);
+      setAvisosGeracao(g.avisos || []);
+      setR(await buscarPacote(id));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
-      setErro(e.message);
+      mostrarErro(e.message);
     } finally {
-      setSalvando(false);
+      setGerando(false);
     }
   }
 
-  if (andamento) {
-    const pct = andamento.total ? Math.round((andamento.feito / andamento.total) * 100) : null;
+  async function trocar(arquivo) {
+    const motivo = zipValido(arquivo);
+    if (motivo) { mostrarErro(motivo); return; }
+    if (!(await esvaziarFila())) return;
+    setErro('');
+    setAndamento({ etapa: 'Enviando o zip novo', enviando: true, feito: 0, total: 1 });
+    try {
+      await trocarPacote(id, arquivo, (f) => setAndamento({ etapa: 'Enviando o zip novo', enviando: true, feito: f, total: 1 }));
+      setTrocado(true);
+      setR(null);
+      setAndamento({ etapa: 'Abrindo o zip novo' });
+    } catch (e) {
+      setAndamento(null);
+      setErro(e.message);
+    }
+  }
+
+  const voltar = <a href="#/inicio" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"><ArrowLeft size={16} /> Todos os relatórios</a>;
+  if (fatal) {
     return (
-      <div className={`${caixa} mx-auto max-w-xl py-14 text-center`} role="status">
-        <Loader2 size={28} className="mx-auto mb-4 animate-spin text-indigo-600" />
-        <p className="font-semibold text-slate-900">{andamento.etapa}</p>
-        {pct !== null && (
-          <div className="mx-auto mt-4 h-2 max-w-xs overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full bg-indigo-600 transition-all" style={{ width: `${pct}%` }} />
-          </div>
-        )}
+      <div className="space-y-4">
+        {voltar}
+        <Erro texto={fatal.texto} acao={fatal.tentar ? () => { setFatal(null); setAndamento({ etapa: 'Abrindo o relatório' }); } : null} />
+        {fatal.tentar && <p className="text-sm text-slate-600">Nada foi perdido. O que você já salvou continua neste computador.</p>}
       </div>
     );
   }
-  if (!r) return <Envio aoEnviar={enviar} erro={erro} />;
+  if (andamento || !r) {
+    const pct = andamento?.total ? Math.round((andamento.feito / andamento.total) * 100) : null;
+    return (
+      <div className="space-y-4">
+        {voltar}
+        <div className={`${caixa} mx-auto max-w-xl py-14 text-center`} role="status">
+          <Loader2 size={28} className="mx-auto mb-4 animate-spin text-indigo-600" />
+          <p className="font-semibold text-slate-900">{andamento?.etapa}</p>
+          {pct !== null && (
+            <div className="mx-auto mt-4 h-2 max-w-xs overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full bg-indigo-600 transition-all" style={{ width: `${pct}%` }} />
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
-  const falta = r.pendencias.filter((p) => p.nivel === 'falta');
-  const conferir = r.pendencias.filter((p) => p.nivel === 'conferir');
+  // Item resolvido fica no mesmo lugar da lista, para a tela não pular.
+  const todos = [...r.pendencias, ...(r.resolvidos || []).map((p) => ({ ...p, resolvido: true }))];
+  todos.forEach((p) => { if (!posicao.current.has(p.codigo)) posicao.current.set(p.codigo, posicao.current.size); });
+  const naOrdem = (nivel) => todos.filter((p) => p.nivel === nivel).sort((a, b) => posicao.current.get(a.codigo) - posicao.current.get(b.codigo));
+  const listaFalta = naOrdem('falta');
+  const listaConferir = naOrdem('conferir');
+  const falta = listaFalta.filter((p) => !p.resolvido);
+  const conferir = listaConferir.filter((p) => !p.resolvido);
+  const gerado = r.gerado;
+  const velho = gerado?.desatualizado;
   const infos = r.pendencias.filter((p) => p.nivel === 'info');
   const doTecnico = falta.filter((p) => p.tecnico || /certificado_ausente/.test(p.codigo));
   const fotos = r.itens.filter((i) => i.tipo === 'foto' && !i.repetidoDe);
@@ -380,57 +395,73 @@ export default function EnvioZip() {
   }
 
   return (
-    <div className="space-y-6 pb-24">
+    <div ref={topo} className="space-y-6 pb-24">
+      {voltar}
       {erro && <Erro texto={erro} />}
+      {semSalvar && <Erro texto={`A última alteração ainda não foi salva. ${semSalvar}`} acao={esvaziarFila} rotulo="Salvar agora" />}
+      {trocado && (
+        <p role="status" className="flex items-start gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <CheckCircle2 size={18} className="mt-0.5 shrink-0" /> Zip trocado. O que você preencheu continua aqui, e o que mudou nos arquivos voltou para a lista "Confira".
+        </p>
+      )}
 
       {gerado && (
-        <section className={`rounded-2xl border p-5 ${gerado.rascunho ? 'border-amber-300 bg-amber-50' : 'border-emerald-300 bg-emerald-50'}`}>
+        <section className={`rounded-2xl border p-5 ${gerado.rascunho || velho ? 'border-amber-300 bg-amber-50' : 'border-emerald-300 bg-emerald-50'}`}>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="font-semibold text-slate-900">{gerado.rascunho ? 'Rascunho pronto' : `Relatório pronto (${ROTULO_SITUACAO[gerado.situacao]?.toLowerCase() || 'confira'})`}</h2>
-              <p className="mt-0.5 text-sm text-slate-700">{gerado.rascunho ? 'O que falta está marcado com [PENDENTE] no Word. Não envie ao cliente.' : 'Já está no Histórico. Confira o Word antes de assinar.'}</p>
+              <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+                {velho && <AlertTriangle size={18} className="text-amber-700" />}
+                {velho ? (gerado.rascunho ? 'O rascunho está desatualizado' : 'O Word gerado está desatualizado') : gerado.rascunho ? 'Rascunho pronto' : `Relatório pronto (${ROTULO_SITUACAO[gerado.situacao] || 'confira'})`}
+              </h2>
+              <p className="mt-0.5 text-sm text-slate-700">
+                {velho && gerado.rascunho ? 'Você mudou dados depois de gerar. Se precisar dele, gere outro.'
+                  : velho ? 'Algum dado mudou depois que ele foi gerado. Gere de novo antes de enviar ao cliente.'
+                  : gerado.rascunho ? 'O que falta está marcado com [PENDENTE] no Word. Não envie ao cliente.' : 'Já está no Histórico. Confira o Word antes de assinar.'}
+              </p>
             </div>
             <div className="flex gap-2">
-              {gerado.previewPdf && <a href={gerado.previewPdf} target="_blank" rel="noreferrer" className={secundario}><Eye size={16} /> Ver em PDF</a>}
-              <a href={gerado.download} className={primario}><Download size={16} /> Baixar Word</a>
+              {gerado.previewPdf && !velho && <a href={gerado.previewPdf} target="_blank" rel="noreferrer" className={secundario}><Eye size={16} /> Ver em PDF</a>}
+              <a href={gerado.download} className={velho ? secundario : primario}><Download size={16} /> {velho ? 'Baixar versão anterior' : 'Baixar Word'}</a>
             </div>
           </div>
-          {!gerado.previewPdf && <p className="mt-3 text-sm text-slate-700">As páginas do índice não foram atualizadas. No Word, clique no índice, aperte F9 e escolha "Atualizar apenas os números de página".</p>}
-          {gerado.avisos?.map((a) => <p key={a} className="mt-2 text-sm text-slate-700">{a}</p>)}
+          {!gerado.previewPdf && !velho && <p className="mt-3 text-sm text-slate-700">As páginas do índice não foram atualizadas. No Word, clique no índice, aperte F9 e escolha "Atualizar apenas os números de página".</p>}
+          {!velho && avisosGeracao.map((a) => <p key={a} className="mt-2 text-sm text-slate-700">{a}</p>)}
         </section>
       )}
 
       <section className={caixa}>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 items-start gap-3">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
             <FileArchive size={22} className="mt-0.5 shrink-0 text-indigo-600" />
             <div className="min-w-0">
-              <h2 className="font-semibold text-slate-900 break-words">{r.zipNome}</h2>
-              <p className="mt-0.5 text-sm text-slate-600">{r.itens.length} arquivos, {r.dados.estudos.length} estudos</p>
+              <h2 className="font-semibold text-slate-900 break-words">{[r.dados.equipamento_nome, r.dados.cliente_nome].filter((x) => x && x !== '-').join(' · ') || r.zipNome}</h2>
+              <p className="mt-0.5 text-sm text-slate-600 break-words">{r.zipNome}</p>
+              <p className="text-sm text-slate-600">{r.itens.length} arquivos, {r.dados.estudos.length} estudos</p>
             </div>
           </div>
-          <button type="button" className={secundario} onClick={() => recomecar()}><RefreshCw size={15} /> Enviar outro zip</button>
+          <button type="button" className={secundario} onClick={() => escolherZip.current.click()}><RefreshCw size={15} /> Trocar o zip e manter o que preenchi</button>
+          <input ref={escolherZip} type="file" accept=".zip" aria-label="Zip novo" className="hidden" onChange={(e) => { if (e.target.files[0]) trocar(e.target.files[0]); e.target.value = ''; }} />
         </div>
         <label className="mt-4 block max-w-sm text-xs font-medium text-slate-600">
           Tipo de equipamento
           <select className={`${entrada} mt-1`} value={r.equipamentoId || ''} onChange={(e) => ajustar({ equipamentoId: e.target.value })}>
             <option value="" disabled>Escolha</option>
-            {EQUIPAMENTOS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
+            {EQUIPAMENTOS.map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}
           </select>
         </label>
         {conferir.filter((p) => p.codigo === 'equipamento_divergente').map((p) => <p key={p.chave} className="mt-2 text-sm text-amber-800">{p.titulo}. {p.detalhe}</p>)}
       </section>
 
-      {falta.length > 0 && (
+      {listaFalta.length > 0 && (
         <section aria-labelledby="t-falta" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-            <h2 id="t-falta" className="flex items-center gap-2 font-semibold text-slate-900"><XCircle size={18} className="text-rose-600" /> Falta para gerar ({falta.length})</h2>
+            <h2 id="t-falta" className="flex items-center gap-2 font-semibold text-slate-900">{falta.length ? <><XCircle size={18} className="text-rose-600" /> Falta para gerar ({falta.length})</> : <><CheckCircle2 size={18} className="text-emerald-600" /> Nada faltando</>}</h2>
             {doTecnico.length > 0 && (
               <button type="button" className={`${secundario} !py-2`} onClick={copiarParaTecnico}><ClipboardCopy size={15} /> {copiado ? 'Copiado' : 'Copiar lista para o técnico'}</button>
             )}
           </div>
           <ul className="divide-y divide-slate-100">
-            {falta.filter(listar).map((p) => <Pendencia key={p.codigo} p={p} dados={r.dados} aoAjustar={ajustar} />)}
+            {listaFalta.filter(listar).map((p) => <Pendencia key={p.codigo} p={p} dados={r.dados} escolhas={r.escolhas} aoAjustar={ajustar} />)}
             {falta.filter((p) => !listar(p)).map((p) => (
               <li key={p.codigo} className="border-l-4 border-l-rose-500 px-5 py-4 text-sm">
                 <p className="font-semibold text-slate-900">{p.titulo}</p>
@@ -472,13 +503,13 @@ export default function EnvioZip() {
         </section>
       )}
 
-      {conferir.length > 0 && (
+      {listaConferir.length > 0 && (
         <section aria-labelledby="t-conferir" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <h2 id="t-conferir" className="flex items-center gap-2 border-b border-slate-200 px-5 py-4 font-semibold text-slate-900">
-            <AlertCircle size={18} className="text-amber-600" /> Confira ({conferir.length - r.aConferir} de {conferir.length})
+            {conferir.some((p) => !p.confirmado) ? <AlertCircle size={18} className="text-amber-600" /> : <CheckCircle2 size={18} className="text-emerald-600" />} {conferir.length ? `Confira (${conferir.filter((p) => p.confirmado).length} de ${conferir.length})` : 'Nada para conferir'}
           </h2>
           <ul className="divide-y divide-slate-100">
-            {conferir.map((p) => <Pendencia key={p.chave} p={p} dados={r.dados} aoAjustar={ajustar} />)}
+            {listaConferir.map((p) => <Pendencia key={p.resolvido || p.campo ? p.codigo : p.chave} p={p} dados={r.dados} escolhas={r.escolhas} aoAjustar={ajustar} />)}
           </ul>
         </section>
       )}
@@ -525,12 +556,13 @@ export default function EnvioZip() {
 
       <div className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-lg">
         <p className="flex items-center gap-2 text-sm text-slate-700" role="status">
-          {salvando ? <Loader2 size={16} className="animate-spin text-indigo-600" /> : r.podeGerar ? <CheckCircle2 size={16} className="text-emerald-600" /> : <AlertCircle size={16} className="text-amber-600" />}
-          {salvando ? 'Salvando' : r.podeGerar ? 'Tudo conferido.' : [r.bloqueiam && `${r.bloqueiam} ${r.bloqueiam === 1 ? 'item faltando' : 'itens faltando'}`, r.aConferir && `${r.aConferir} para conferir`].filter(Boolean).join(', ')}
+          {gerando || salvando ? <Loader2 size={16} className="animate-spin text-indigo-600" /> : r.podeGerar && !semSalvar ? <CheckCircle2 size={16} className="text-emerald-600" /> : <AlertCircle size={16} className="text-amber-600" />}
+          {gerando ? 'Montando o Word. Pode levar alguns segundos.' : salvando ? 'Salvando' : semSalvar ? 'Há alteração sem salvar'
+            : r.podeGerar ? 'Nada pendente. Tudo salvo.' : `${[r.bloqueiam && `${r.bloqueiam} ${r.bloqueiam === 1 ? 'item faltando' : 'itens faltando'}`, r.aConferir && `${r.aConferir} para conferir`].filter(Boolean).join(', ')}. Tudo salvo.`}
         </p>
         <div className="flex gap-2">
-          {!r.podeGerar && <button type="button" className={secundario} disabled={salvando || !r.equipamentoId} onClick={() => gerar(true)}>Gerar rascunho</button>}
-          <button type="button" className={primario} disabled={salvando || !r.podeGerar} onClick={() => gerar(false)}>Gerar relatório</button>
+          {!r.podeGerar && <button type="button" className={secundario} disabled={salvando || gerando || !r.equipamentoId} onClick={() => gerar(true)}>Gerar rascunho</button>}
+          <button type="button" className={primario} disabled={salvando || gerando || !r.podeGerar} onClick={() => gerar(false)}>{velho && !gerado.rascunho ? 'Gerar de novo' : 'Gerar relatório'}</button>
         </div>
       </div>
     </div>

@@ -8,6 +8,7 @@ module.exports = {
 
   PASTA_UPLOADS: path.join(RAIZ, 'uploads'),
   PASTA_SAIDA: path.join(RAIZ, 'saida'),
+  PASTA_DADOS: path.join(RAIZ, 'dados'), // Histórico
   PASTA_FRONT_BUILD: path.join(RAIZ, '..', 'frontend', 'dist'),
 
   // Templates Word do sistema

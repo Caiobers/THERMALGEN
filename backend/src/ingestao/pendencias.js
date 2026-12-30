@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { normalizar, numeroNoNome } = require('../mapping');
 const { acharPrograma } = require('../programas');
 const { classificarResultado } = require('../finalizar');
+const { ler, igual, limpo } = require('./troca');
 
 const vazio = (v) => v === null || v === undefined || ['', '-'].includes(String(v).trim());
 const num = (t) => { const m = String(t ?? '').match(/-?\d+(?:[.,]\d+)?/); return m ? Number(m[0].replace(',', '.')) : null; };
@@ -49,6 +50,16 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo 
     if (palpites.length > 1 && !meta.equipamentoConfirmado) {
       add('conferir', 'equipamento_divergente', 'dados', 'O tipo de equipamento não bate entre os arquivos', 'A ficha, o nome do zip e os PDFs apontam para equipamentos diferentes. Confira se não há arquivos de outro equipamento.', { escolha: 'equipamentoId' });
     }
+  }
+
+  // ---------- Zip trocado ----------
+  if (meta.outroEquipamento?.length) {
+    add('conferir', 'zip_outro', 'arquivos', 'O zip novo pode ser de outro equipamento', `${meta.outroEquipamento.join('. ')}. O que você preencheu antes continua aqui. Se for outro equipamento, envie esse zip como um relatório novo.`);
+  }
+  for (const c of meta.conflitos || []) {
+    const digitado = ler(meta.ajustes, c.caminho);
+    if (!limpo(digitado) || igual(digitado, c.novo)) continue;
+    add('conferir', `conflito_${c.caminho.join('_')}`, 'dados', `${c.rotulo}: o zip novo traz outro valor`, `Você digitou "${digitado}". O zip novo diz "${c.novo}". Estou usando o que você digitou.`, campo(c.caminho, c.rotulo, { valor: digitado, sugestao: c.novo }));
   }
 
   // ---------- Ficha e Anexo A ----------
