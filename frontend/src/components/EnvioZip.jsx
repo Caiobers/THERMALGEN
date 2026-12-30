@@ -302,6 +302,15 @@ export default function EnvioZip() {
   function ajustar(corpo) {
     setSalvando(true);
     setGerado(null);
+    // Mostra a marcação na hora; a resposta do servidor confirma logo depois.
+    setR((x) => ({
+      ...x,
+      ajustes: { ...x.ajustes, manuais: { ...x.ajustes?.manuais, ...corpo.manuais } },
+      pendencias: x.pendencias.map((p) => ({
+        ...p,
+        confirmado: corpo.confirmar?.includes(p.chave) || (p.confirmado && !corpo.desconfirmar?.includes(p.chave)),
+      })),
+    }));
     fila.current = fila.current.then(async () => {
       try { setR(await ajustarPacote(id, corpo)); setErro(''); } catch (e) { setErro(e.message); }
     });

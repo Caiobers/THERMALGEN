@@ -64,6 +64,10 @@ function dadosDaOrdem(t) {
 async function classificarPdf(item) {
   const t = await textoInicial(item.caminho);
   const liso = semEspaco(t);
+  // Relatório já emitido: "... L14T09L2026-81 ... rev00.pdf". Os nomes dos
+  // estudos também trazem o número do relatório, mas não terminam em "rev".
+  const emitido = /L\d{2}T\d{2}L\d{4}-\d+.*\b(rev\.?\s*\d+|marca)\.pdf$/i.test(item.nome);
+  if (emitido && !/Statistics Report|ValSuite/i.test(liso)) return { tipo: 'relatorio_final' };
   if (liso.trim().length < 30) return { tipo: 'desconhecido', motivo: 'PDF sem texto (parece digitalizado ou foto).' };
 
   if (/RELAT[ÓO]RIO DE\s+(?:RE)?QUALIFICA[ÇC][ÃA]O/i.test(liso)) return { tipo: 'relatorio_final' };
