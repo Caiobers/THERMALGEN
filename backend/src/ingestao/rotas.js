@@ -1,4 +1,5 @@
 // Rotas do envio por zip único.
+const { esvaziar } = require('./em_branco');
 const express = require('express');
 const multer = require('multer');
 const crypto = require('crypto');
@@ -96,23 +97,25 @@ async function gerarPacote(id, rascunho) {
   if (!r.podeGerar) {
     // No rascunho, o que falta fica escrito no lugar certo em vez de sumir.
     for (const p of r.pendencias) {
-      if (p.nivel !== 'falta' || typeof p.campo?.caminho !== 'string') continue;
+      if (p.emBranco || p.nivel !== 'falta' || typeof p.campo?.caminho !== 'string') continue;
       const tag = p.campo.caminho.split('.').pop();
       if (tag !== 'conclusao_manual') dados[tag] = '[PENDENTE]';
     }
     // Pergunta ainda sem resposta e sem valor nenhum
-    for (const q of r.pendencias.filter((p) => !p.confirmado).flatMap((p) => p.perguntas || [])) {
+    for (const q of r.pendencias.filter((p) => !p.confirmado && !p.emBranco).flatMap((p) => p.perguntas || [])) {
       const tag = /^(manuais|correcoes\.campos)\.(\w+)$/.exec(q.caminho.join('.'))?.[2];
       if (tag && ['', '-'].includes(String(dados[tag] ?? '').trim())) dados[tag] = '[PENDENTE]';
     }
     for (const e of dados.estudos || []) {
       for (const c of ['t_min', 't_max', 't_media']) if (!e[c] || e[c] === '-') e[c] = '[PENDENTE]';
     }
-    if (r.pendencias.some((p) => p.codigo === 'insumos') && !dados.insumos?.length) {
+    if (r.pendencias.some((p) => p.codigo === 'insumos' && !p.emBranco) && !dados.insumos?.length) {
       dados.insumos = [{ nome: '[PENDENTE: insumos]', fabricante: '[PENDENTE]', lote: '[PENDENTE]', validade: '[PENDENTE]' }];
     }
+    esvaziar(dados, r.pendencias);
   }
-  const g = await gerarJob(id, dados, { rascunho: !r.podeGerar });
+  const semConclusao = r.pendencias.some((p) => p.codigo === 'conclusao' && p.emBranco);
+  const g = await gerarJob(id, dados, { rascunho: !r.podeGerar, semConclusao });
   historico.registrar(id, r.dados, r.equipamentoId);
   return g;
 }

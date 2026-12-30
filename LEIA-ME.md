@@ -23,6 +23,10 @@ Em **Início**, envie o .zip do técnico (um por equipamento). O programa:
 4. gera o Word quando não sobrar nada. Antes disso, só rascunho, com
    `[PENDENTE]` no lugar do que falta.
 
+**Deixar em branco** pula a dúvida e faz o dado sair vazio no Word, sem
+`[PENDENTE]`. O que é arquivo ou estudo faltando não pode ficar em branco. Enquanto
+houver dado em branco, o Word sai como rascunho.
+
 O zip precisa ter: ficha de ensaio (.xlsx), Anexo A (.docx), certificado do
 validador e, de cada estudo, o PDF com a estatística (no ValSuite, o PDF de
 gráficos com o Relatório de Estatísticas). Os arquivos .v8x e .dhe não bastam.

@@ -83,7 +83,7 @@ export function documentosDoPasso(p, r) {
 
 // Campos que ainda estão em dúvida: aparecem nas dúvidas, não nos dados lidos.
 export function emDuvida(passos) {
-  const abertos = passos.filter((p) => !p.pronto).flatMap((p) => p.itens || [p]);
+  const abertos = passos.filter((p) => !p.pronto || p.emBranco).flatMap((p) => p.itens || [p]);
   const partes = (c) => (Array.isArray(c) ? c : String(c || '').split('.'));
   return new Set(abertos.flatMap((p) => [p.campo?.caminho, ...(p.perguntas || []).map((q) => q.caminho)]).filter(Boolean).map(partes).filter((c) => c[1] !== 'estudos').map((c) => c.at(-1)));
 }

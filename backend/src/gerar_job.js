@@ -13,14 +13,14 @@ const { anexosDe } = require('./arquivos');
 
 const EXTRATORES = path.join(__dirname, 'extratores');
 
-async function gerarJob(id, dadosDaTela, { rascunho = false } = {}) {
+async function gerarJob(id, dadosDaTela, { rascunho = false, semConclusao = false } = {}) {
   const meta = lerMeta(id);
   if (!meta) throw Object.assign(new Error('Envio não encontrado'), { status: 404 });
 
   const base = dadosDaTela || (await processarJob(id)).dados;
   const dados = prepararParaTemplate(base, meta.equipamentoId);
   if (rascunho && meta.pacote && !dados.testes_limpeza) for (const k of Object.keys(dados)) if (/^teste_/.test(k)) dados[k] = false;
-  if (rascunho) dados.conclusao = '[PENDENTE: a conclusão só sai depois de resolver as pendências]';
+  if (rascunho) dados.conclusao = semConclusao ? '' : '[PENDENTE: a conclusão só sai depois de resolver as pendências]';
 
   const docx = path.join(cfg.PASTA_SAIDA, `${id}.docx`);
   const pdf = path.join(cfg.PASTA_SAIDA, `${id}.pdf`);

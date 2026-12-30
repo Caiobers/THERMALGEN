@@ -11,6 +11,7 @@ const { abrirZip } = require('./zip');
 const { classificar, compactar, ROTULOS } = require('./classificar');
 const { levantarPendencias, tecnicosDosPdfs } = require('./pendencias');
 const { valoresDosArquivos, acharConflitos, sinaisDeOutro, levarEscolhas, levarConfirmacoes, ler, limpo, TODAS } = require('./troca');
+const { marcarBrancos } = require('./em_branco');
 const { acharIdentificacao } = require('./identificacao');
 const { fichasDe, anexosDe } = require('../arquivos');
 const { fixarGeradoAntigo, situacaoDoWord } = require('../gerado');
@@ -330,6 +331,7 @@ async function revisarSemFila(id) {
   const resolvidos = manterResolvidos(lerRevisao(id), pendencias, meta);
   const confirmados = new Set(meta.confirmados || []);
   for (const p of pendencias) p.confirmado = p.nivel === 'conferir' && (confirmados.has(p.chave) || (!p.porChave && !!p.perguntas?.length && p.perguntas.every((q) => q.respondido)));
+  marcarBrancos(pendencias, meta.emBranco);
   const bloqueiam = pendencias.filter((p) => p.nivel === 'falta').length;
   const aConferir = pendencias.filter((p) => p.nivel === 'conferir' && !p.confirmado).length;
   const { linhasTexto, ...dados } = r.dados;
@@ -386,13 +388,23 @@ async function ajustarSemFila(id, corpo) {
   }
   if (Array.isArray(corpo.confirmar)) meta.confirmados = [...new Set([...(meta.confirmados || []), ...corpo.confirmar.map(String)])];
   if (Array.isArray(corpo.desconfirmar)) meta.confirmados = (meta.confirmados || []).filter((c) => !corpo.desconfirmar.includes(c));
+  if (Array.isArray(corpo.deixarEmBranco)) meta.emBranco = [...new Set([...(meta.emBranco || []), ...corpo.deixarEmBranco.map(String)])];
+  if (Array.isArray(corpo.tirarDoBranco)) meta.emBranco = (meta.emBranco || []).filter((c) => !corpo.tirarDoBranco.includes(c));
   meta.atualizadoEm = new Date().toISOString();
   meta.arquivado = false;
   escolher(meta);
   await lerIdentidade(meta);
   prepararManuais(meta);
   salvarMeta(id, meta);
-  return revisarSemFila(id);
+  const r = await revisarSemFila(id);
+  // Respondeu depois: a marca sai, para não voltar sozinha se a resposta for apagada.
+  const valem = new Set(r.pendencias.filter((p) => p.emBranco).map((p) => p.branco));
+  if (meta.emBranco?.some((c) => !valem.has(c))) {
+    const atual = lerMeta(id);
+    atual.emBranco = atual.emBranco.filter((c) => valem.has(c));
+    salvarMeta(id, atual);
+  }
+  return r;
 }
 
 const revisar = (id) => emFila(id, () => revisarSemFila(id));
