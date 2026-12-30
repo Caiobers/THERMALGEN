@@ -313,7 +313,7 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo 
   if (anexo?.fotosVazias) add('conferir', 'anexo_foto_vazia', 'arquivos', 'O Anexo A tem espaço de foto sem foto', `${anexo.fotosVazias} no arquivo. Tirei do relatório. Se faltou uma foto, cole no Anexo A e envie de novo.`);
   if (anexo?.etiquetasSoltas) add('conferir', 'anexo_etiquetas', 'arquivos', 'O Anexo A tem etiquetas de sensor fora da foto', 'Estão abaixo do quadro da foto e podem empurrar a "Obs." para outra página. Se não são usadas, apague do Anexo A.');
   const cargasVazias = meta.itens.find((i) => i.id === meta.anexoA?.id)?.info;
-  if (ficha && cargasVazias?.temVazio && daFicha.length && !daFicha.some(ehVazio)) add('conferir', 'anexo_vazio', 'arquivos', 'O Anexo A mostra câmara vazia, mas não há estudo vazio', 'Essa parte vai para o relatório como está no Anexo. Se não se aplica, tire do arquivo.');
+  if (ficha && cargasVazias?.temVazio && daFicha.length && !daFicha.some(ehVazio)) add('conferir', 'anexo_vazio', 'arquivos', 'O Anexo A mostra câmara vazia, mas não há estudo vazio', 'Se essa parte tiver foto, vai para o relatório como está no Anexo; sem foto, ela sai. Se não se aplica, tire do arquivo.');
 
   // ---------- Coerência geral ----------
   if (ficha) {

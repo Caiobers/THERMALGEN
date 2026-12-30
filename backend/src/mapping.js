@@ -380,7 +380,7 @@ function extrairDadosFichaCodigos(ficha) {
     sistema_validador: [get('IN-001'), get('IN-002')].filter(Boolean).join(' / '),
 
     // Comentários
-    comentarios: String(get('CM-001') ?? '').replace(/[ \t\u00a0]{2,}/g, ' ').trim(),
+    comentarios: get('CM-001'),
   };
 
   // 2. Programas do Equipamento

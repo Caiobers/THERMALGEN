@@ -160,6 +160,8 @@ function prepararParaTemplate(dadosEntrada, equipamentoId) {
   const testes = dados.testes_limpeza || {};
   for (const t of ['soil', 'proteina', 'sono', 'gke', 'washcheck']) dados[`teste_${t}`] = dados.testes_limpeza ? testes[t] === true : testes[t] !== false;
   dados.tem_sensores = !vazio(dados.sensores_utilizados);
+  // Espaços digitados para alinhar na ficha ficam esticados no Word
+  if (dados.comentarios) dados.comentarios = String(dados.comentarios).replace(/[ \t\u00a0]{2,}/g, ' ').trim();
   dados.tem_comentarios = !vazio(dados.comentarios);
   // A temperatura a partir da qual o A0 conta não é fixa: vem do que cada PDF
   // declara (ver mapping.js) ou do que a pessoa informar. Sem isso, fica à vista.

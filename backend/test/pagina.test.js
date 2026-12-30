@@ -46,3 +46,16 @@ sys.stdout.buffer.write(('|'.join(etree.QName(e).localname + ':' + str(len(e.fin
   fs.rmSync(pasta, { recursive: true });
   assert.equal(out, 'p:0|tbl:1|p:0');
 });
+
+test('Anexo A: conta etiqueta solta entre a foto e a "Obs."', () => {
+  const { etiquetasSoltas } = require('../src/ingestao/classificar');
+  const etiqueta = `<w:p><w:r><wp:anchor a="1"><w:txbxContent>${p('13')}</w:txbxContent>${'<a/>'.repeat(200)}</wp:anchor></w:r></w:p>`;
+  const quadro = '<w:tbl><w:tr/></w:tbl>';
+  assert.equal(etiquetasSoltas(etiqueta + quadro + etiqueta + etiqueta + p('Obs.: x')), 2);
+  assert.equal(etiquetasSoltas(etiqueta + quadro + p('Obs.: x') + etiqueta + quadro), 0);
+});
+
+test('comentário da ficha perde os espaços de alinhamento', () => {
+  const { prepararParaTemplate } = require('../src/finalizar');
+  assert.equal(prepararParaTemplate({ estudos: [], comentarios: 'um.' + ' '.repeat(40) + 'dois.\ntrês' }, 'peroxido').comentarios, 'um. dois.\ntrês');
+});

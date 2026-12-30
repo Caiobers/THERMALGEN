@@ -148,10 +148,12 @@ const fotosVazias = (xml) => [...xml.matchAll(/<w:sdtPr>(?:(?!<\/w:sdtPr>)[\s\S]
 // sobraram de outra montagem e empurram a "Obs." para a página seguinte.
 function etiquetasSoltas(xml) {
   let n = 0;
-  for (const parte of xml.split('</w:tbl>').slice(1)) {
-    const ate = parte.search(/<w:tbl>|<w:t[ >](?:(?!<w:txbxContent)[\s\S])*?Obs/);
-    const trecho = ate < 0 ? '' : parte.slice(0, ate);
-    if (/Obs/.test(parte.slice(ate, ate + 400))) n += (trecho.match(/<wp:anchor /g) || []).length;
+  // o texto da própria etiqueta não conta
+  const limpo = xml.replace(/<w:txbxContent>[\s\S]*?<\/w:txbxContent>/g, '');
+  for (const parte of limpo.split('</w:tbl>').slice(1)) {
+    const antes = parte.split(/<w:tbl>|<w:t(?: [^>]*)?>/)[0];
+    const resto = [...parte.split('<w:tbl>')[0].matchAll(/<w:t(?: [^>]*)?>([^<]*)</g)].map((m) => m[1]).join('');
+    if (/^\s*Obs/i.test(resto)) n += (antes.match(/<wp:anchor /g) || []).length;
   }
   return n;
 }
@@ -213,4 +215,4 @@ async function classificar(item) {
   }
 }
 
-module.exports = { compactar, classificar, ROTULOS, cargasDoAnexo };
+module.exports = { compactar, classificar, ROTULOS, cargasDoAnexo, etiquetasSoltas };
