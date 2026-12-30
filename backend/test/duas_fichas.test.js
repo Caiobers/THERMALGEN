@@ -194,6 +194,16 @@ test('ajustes das perguntas: ordem trocada, nome curto do técnico, programas e 
   assert.equal(ver({ ligacoes: { 'F2-1': 'id-04_Autoclave.pdf' } })('ligacao_na_ordem').perguntas.length, 2);
 });
 
+test('a elaboração sai preenchida no modelo de todos os equipamentos', () => {
+  const { gerarRelatorio } = require('../src/gerador');
+  for (const eq of ['autoclave', 'peroxido', 'termodesinfectora', 'camara', 'ultrassonica']) {
+    const { dados } = montarDados({ ficha: null, pdfs: [], equipamentoId: eq });
+    const texto = new PizZip(gerarRelatorio(cfg.TEMPLATES[eq], dados)).file('word/document.xml').asText().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    assert.ok(dados.elaborador_nome.length > 5);
+    assert.match(texto, new RegExp(`Nome: ${dados.elaborador_nome} Departamento: Relatório Responsabilidade: Elaboração`), eq);
+  }
+});
+
 test('usar juntas: escolha no zip, troca do zip e Word desatualizado', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-duas-'));
   for (const [k, n] of [['PASTA_UPLOADS', 'u'], ['PASTA_SAIDA', 's'], ['PASTA_DADOS', 'd']]) { cfg[k] = path.join(tmp, n); fs.mkdirSync(cfg[k]); }

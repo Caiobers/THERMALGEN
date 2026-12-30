@@ -274,9 +274,9 @@ function Foto({ foto, pacoteId, aoFechar }) {
   );
 }
 
-function Secao({ titulo, resumo, aberta = false, children }) {
+function Secao({ id, titulo, resumo, aberta = false, children }) {
   return (
-    <details open={aberta} className="group rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <details id={id} open={aberta} className="group scroll-mt-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4">
         <span className="text-sm font-semibold text-slate-900">{titulo}</span>
         <span className="flex items-center gap-2 text-xs text-slate-500">{resumo}<ChevronDown size={16} className="transition-transform group-open:rotate-180" /></span>
@@ -452,6 +452,14 @@ export default function EnvioZip({ id }) {
   const testes = r.ajustes?.manuais?.testes_limpeza;
   const listar = (p) => p.codigo !== 'insumos' && p.codigo !== 'testes_limpeza' && p.escolha !== 'equipamentoId';
 
+  const autoclave = r.equipamentoId === 'autoclave';
+  const comPdf = r.dados.estudos.filter((e) => e.arquivo);
+  const comPressao = comPdf.filter((e) => ['p_min', 'p_max', 'p_media'].every((c) => e[c] && e[c] !== '-')).length;
+  const verEstudos = () => {
+    const el = document.getElementById('estudos');
+    el.open = true;
+    el.scrollIntoView({ behavior: 'smooth' });
+  };
   const tecnico = r.tecnico?.digitado || (r.tecnico?.lidos.length === 1 ? r.tecnico.lidos[0] : '');
 
   async function copiarParaTecnico() {
@@ -522,6 +530,13 @@ export default function EnvioZip({ id }) {
           <Campo id="tecnico" rotulo="Técnico do ensaio" valor={r.tecnico?.digitado || r.tecnico?.lidos.join(' ou ') || ''} aoSalvar={(v) => ajustar({ escolhas: { tecnico: v } })} />
           <p className="mt-1 text-xs text-slate-500">{r.tecnico?.digitado ? 'Você digitou este nome.' : r.tecnico?.lidos.length ? 'Lido no campo Operador dos PDFs.' : 'Os PDFs não trazem o nome.'} Só aparece aqui na revisão, não vai para o relatório.</p>
         </div>
+        {autoclave && comPdf.length > 0 && (
+          <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-700">
+            {comPressao === comPdf.length ? <CheckCircle2 size={16} className="text-emerald-600" /> : <AlertCircle size={16} className="text-amber-600" />}
+            Pressão lida em {comPressao} de {comPdf.length} estudos.
+            <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={verEstudos}>Ver pressão e temperatura</button>
+          </p>
+        )}
       </section>
 
       {listaFalta.length > 0 && (
@@ -587,6 +602,7 @@ export default function EnvioZip({ id }) {
       )}
 
       <Secao titulo="Dados do relatório" resumo="Clique para ver e corrigir">
+        {r.dados.elaborador_nome && <p className="mb-4 text-sm text-slate-700"><span className="font-medium">Elaboração:</span> {r.dados.elaborador_nome}, {r.dados.elaborador_departamento}. Sai assim em todos os relatórios.</p>}
         <div className="grid gap-4 sm:grid-cols-2">
           {CAMPOS.filter(([, , , so]) => !so || so.includes(r.equipamentoId)).map(([base, tag, rot]) => (
             <Campo key={tag} id={`c-${tag}`} rotulo={rot} valor={r.dados[tag] === '-' ? '' : r.dados[tag]} aoSalvar={(v) => ajustar(montar(`${base}.${tag}`, v))} />
@@ -594,10 +610,10 @@ export default function EnvioZip({ id }) {
         </div>
       </Secao>
 
-      <Secao titulo="Estudos" resumo={`${r.dados.estudos.filter((e) => e.arquivo).length} de ${r.dados.estudos.length} com PDF`}>
-        <div className="overflow-x-auto">
+      <Secao id="estudos" titulo={autoclave ? 'Estudos: temperatura, pressão e F0' : 'Estudos'} aberta={autoclave} resumo={`${r.dados.estudos.filter((e) => e.arquivo).length} de ${r.dados.estudos.length} com PDF`}>
+        <div className="max-h-[32rem] overflow-auto">
           <table className={`w-full ${r.equipamentoId === 'autoclave' ? 'min-w-[64rem]' : 'min-w-[46rem]'} text-left text-sm tabular-nums`}>
-            <thead className="text-xs text-slate-500">
+            <thead className="sticky top-0 bg-white text-xs text-slate-500">
               <tr>{['Nº', 'Programa', 'Tipo', 'Data', ...(r.equipamentoId === 'autoclave' ? ['Temp. mín.', 'Temp. máx.', 'Temp. média', 'Pressão mín. (Bar)', 'Pressão máx. (Bar)', 'Pressão média (Bar)'] : ['Mín.', 'Máx.', 'Média']), r.equipamentoId === 'autoclave' ? 'F0' : 'A0 (min)', 'Resultado', 'PDF'].map((h) => <th key={h} className="px-2 py-2 font-medium">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
