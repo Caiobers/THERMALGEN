@@ -541,11 +541,53 @@ def ultrassonica_quadros():
     m.salvar()
 
 
+def camara_selo():
+    """Selo na capa e linha de acreditação no cabeçalho, iguais aos dos outros modelos."""
+    destino = os.path.join(PASTA, 'modelo_camara.docx')
+    with zipfile.ZipFile(destino) as z:
+        arq = [(i, z.read(i.filename)) for i in z.infolist()]
+    dados = {i.filename: d for i, d in arq}
+    if 'CRL 1633' in dados['word/header2.xml'].decode('utf-8'):
+        return print('já ajustado: camara (selo)')
+    with zipfile.ZipFile(os.path.join(PASTA, 'modelo_autoclave.docx')) as z:
+        dados['word/header2.xml'] = z.read('word/header2.xml')
+        selo = z.read('word/media/image1.png')
+        origem = etree.fromstring(z.read('word/document.xml')).find(q('body'))
+    desenho = copy.deepcopy(origem[0].find('.//' + q('drawing')))
+    r = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
+    for e in desenho.iter():
+        if e.get(r + 'embed'):
+            e.set(r + 'embed', 'rIdSelo')
+    raiz = etree.fromstring(dados['word/document.xml'])
+    etree.SubElement(raiz.find(q('body'))[0], q('r')).append(desenho)
+    # título um pouco à esquerda, como nos outros, para não ficar sob o selo
+    for p in raiz.find(q('body')).findall(q('p'))[:6]:
+        if re.match(r'RELATÓRIO DE|QUALIFICAÇÃO', texto(p).strip()):
+            ind = etree.Element(q('ind'))
+            ind.set(q('left'), '-567')
+            ind.set(q('right'), '-143')
+            p.find(q('pPr')).find(q('jc')).addprevious(ind)
+    dados['word/document.xml'] = etree.tostring(raiz, xml_declaration=True, encoding='UTF-8', standalone=True)
+    rels = etree.fromstring(dados['word/_rels/document.xml.rels'])
+    etree.SubElement(rels, rels[0].tag, Id='rIdSelo', Type=r[1:-1] + '/image', Target='media/selo.png')
+    dados['word/_rels/document.xml.rels'] = etree.tostring(rels, xml_declaration=True, encoding='UTF-8', standalone=True)
+    tipos = etree.fromstring(dados['[Content_Types].xml'])
+    if not any(t.get('Extension') == 'png' for t in tipos):
+        tipos.insert(0, etree.Element(tipos[0].tag.split('}')[0] + '}Default', Extension='png', ContentType='image/png'))
+    dados['[Content_Types].xml'] = etree.tostring(tipos, xml_declaration=True, encoding='UTF-8', standalone=True)
+    with zipfile.ZipFile(destino, 'w', zipfile.ZIP_DEFLATED) as z:
+        for i, _ in arq:
+            z.writestr(i.filename, dados[i.filename])
+        z.writestr('word/media/selo.png', selo)
+    print('ok modelo_camara.docx (selo)')
+
+
 if __name__ == '__main__':
     lavadora()
     autoclave()
     camara()
     camara_estudos()
+    camara_selo()
     ultrassonica()
     ultrassonica_insumos()
     ultrassonica_quadros()

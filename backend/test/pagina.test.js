@@ -59,3 +59,15 @@ test('comentário da ficha perde os espaços de alinhamento', () => {
   const { prepararParaTemplate } = require('../src/finalizar');
   assert.equal(prepararParaTemplate({ estudos: [], comentarios: 'um.' + ' '.repeat(40) + 'dois.\ntrês' }, 'peroxido').comentarios, 'um. dois.\ntrês');
 });
+
+test('todo modelo leva o selo e a linha de acreditação', () => {
+  const PizZip = require('pizzip');
+  for (const [nome, caminho] of Object.entries(require('../src/config').TEMPLATES)) {
+    const zip = new PizZip(fs.readFileSync(caminho));
+    assert.match(zip.file('word/header2.xml').asText(), /CRL 1633/, nome);
+    const doc = zip.file('word/document.xml').asText();
+    const id = doc.slice(0, doc.indexOf('QUALIFICAÇÃO')).match(/r:embed="([^"]+)"/)?.[1];
+    const alvo = zip.file('word/_rels/document.xml.rels').asText().match(new RegExp(`<Relationship [^>]*Id="${id}"[^>]*>`))?.[0].match(/Target="([^"]+)"/)[1];
+    assert.ok(alvo && zip.file(`word/${alvo}`), nome);
+  }
+});

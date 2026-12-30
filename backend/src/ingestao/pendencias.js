@@ -218,7 +218,7 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo 
   }
   if (eq === 'peroxido') {
     if (ficha && !['vazio', 'carga'].every((c) => dados[`criterio_${c}_min`])) add('falta', 'criterio_ausente', 'dados', 'Falta a faixa de temperatura do critério', 'Nem a ficha (critérios de aceitação) nem os PDFs trazem a faixa.', { comoResolver: 'Preencha na ficha, por exemplo "38°C a 71°C".', tecnico: true });
-    add('conferir', 'modelo_peroxido', 'dados', 'Confira os textos do modelo de peróxido', `Adaptei o modelo de vapor: tirei estanqueidade, Bowie & Dick, F0 e pressão. Ele mantém o selo de acreditação CRL 1633: confirme se este ensaio está no escopo.${(dados.normas || []).some((n) => /17665/.test(n.norma)) ? ' A ficha cita a ISO 17665, que é de esterilização a vapor.' : ''}`);
+    add('conferir', 'modelo_peroxido', 'dados', 'Confira os textos do modelo de peróxido', `Adaptei o modelo de vapor: tirei estanqueidade, Bowie & Dick, F0 e pressão.${(dados.normas || []).some((n) => /17665/.test(n.norma)) ? ' A ficha cita a ISO 17665, que é de esterilização a vapor.' : ''}`);
   }
 
   // ---------- A0 ----------
