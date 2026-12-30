@@ -71,6 +71,76 @@ function Campo({ id, rotulo, valor, sugestao, longo, aoSalvar }) {
   );
 }
 
+const LETRAS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const VALIDAR = {
+  data: { dica: 'dd/mm/aaaa', ok: (t) => /^\d{2}\/\d{2}\/\d{4}$/.test(t) },
+  faixa: { dica: 'Ex.: 38°C a 71°C', ok: (t) => /\d\s*(?:°\s*C)?\s*(?:a|à)\s*-?\d/i.test(t) },
+};
+
+// Dúvida com as opções achadas nos arquivos (A, B, C...) e, no fim, outro valor.
+function Pergunta({ q, id, escolhido, aoResponder }) {
+  const digitado = escolhido && !q.opcoes.some((o) => o.valor === escolhido) ? escolhido : '';
+  const [texto, setTexto] = useState(digitado);
+  useEffect(() => setTexto(digitado), [digitado]);
+  const regra = VALIDAR[q.digitar];
+  const valido = texto.trim() && (!regra || regra.ok(texto.trim()));
+  const usar = () => valido && aoResponder(texto.trim());
+  const curto = q.opcoes.every((o) => (o.rotulo || o.valor).length < 14) && q.opcoes.length < 4;
+  return (
+    <fieldset>
+      {q.rotulo && <legend className="mb-1.5 text-sm font-medium text-slate-800">{q.rotulo}{q.contexto && <span className="font-normal text-slate-500"> · {q.contexto}</span>}</legend>}
+      <div className={curto ? 'flex flex-wrap gap-2' : 'space-y-2'}>
+        {q.opcoes.map((o, i) => {
+          const marcado = escolhido === o.valor;
+          return (
+            <button key={o.valor} type="button" aria-pressed={marcado} onClick={() => aoResponder(o.valor, o)} className={`${curto ? '' : 'w-full'} flex items-start gap-2.5 rounded-lg border px-3 py-2 text-left text-sm hover:border-indigo-400 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-indigo-600 ${marcado ? 'border-emerald-500 bg-emerald-50' : 'border-slate-300'}`}>
+              <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded text-xs font-semibold ${marcado ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'}`}>{marcado ? <Check size={13} /> : LETRAS[i]}</span>
+              <span className="min-w-0">
+                <span className="break-words font-medium text-slate-800">{o.rotulo || o.valor}</span>
+                {(o.detalhe || o.origem) && <span className="block break-words text-xs text-slate-500">{[o.detalhe, o.origem].filter(Boolean).join(' · ')}</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {q.digitar && (
+        <div className="mt-2 flex items-center gap-2">
+          <input
+            id={id} aria-label={`${q.rotulo ? `${q.rotulo}: ` : ''}digitar outro valor`} placeholder={`${q.opcoes.length ? 'Ou digite outro' : 'Digite'}${regra ? ` (${regra.dica})` : ''}`}
+            className={`${entrada} ${digitado ? 'border-emerald-500 bg-emerald-50' : ''}`} value={texto}
+            onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && usar()}
+          />
+          <button type="button" disabled={!valido || texto.trim() === escolhido} onClick={usar} className={`${secundario} shrink-0 !px-3 !py-2 !text-xs`}>Usar este</button>
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+const juntar = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, a[k] && b[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) ? juntar(a[k], b[k]) : b[k] ?? a[k]]));
+
+function Perguntas({ p, aoAjustar }) {
+  const falta = p.perguntas.filter((q) => !q.respondido).length;
+  const responder = (q, valor, o) => {
+    let corpo = montar(q.caminho, valor);
+    for (const [c, v] of o?.mais || []) corpo = juntar(corpo, montar(c, v));
+    aoAjustar({ ...corpo, ...(p.porChave ? { confirmar: [p.chave] } : {}) });
+  };
+  return (
+    <div className="space-y-4">
+      {p.todos && p.perguntas.length > 1 && Object.keys(p.todos.valores).length > 0 && (
+        <button type="button" className={`${secundario} !py-1.5 !text-xs`} onClick={() => aoAjustar({ correcoes: { estudos: Object.fromEntries(Object.entries(p.todos.valores).map(([n, v]) => [n, { [p.todos.campo]: v }])) } })}>
+          {p.todos.rotulo}
+        </button>
+      )}
+      {p.perguntas.map((q, i) => (
+        <Pergunta key={q.caminho.join('.')} id={`p-${p.codigo}-${i}`} q={q} escolhido={p.porChave && !p.confirmado && !p.resolvido ? '' : q.atual} aoResponder={(v, o) => responder(q, v, o)} />
+      ))}
+      {!p.porChave && !p.confirmavel && p.perguntas.length > 1 && falta > 0 && !p.confirmado && <p className="text-xs text-slate-500">Falta responder {falta} de {p.perguntas.length}.</p>}
+    </div>
+  );
+}
+
 function Pendencia({ p, dados, escolhas, aoAjustar }) {
   const cor = p.resolvido ? 'border-l-emerald-500' : p.nivel === 'falta' ? 'border-l-rose-500' : p.confirmado ? 'border-l-emerald-500' : 'border-l-amber-500';
   const idCampo = `p-${p.chave}`;
@@ -83,19 +153,23 @@ function Pendencia({ p, dados, escolhas, aoAjustar }) {
           {!p.resolvido && p.comoResolver && <p className="mt-1 text-sm text-slate-600"><strong className="font-medium text-slate-800">Como resolver:</strong> {p.comoResolver}</p>}
         </div>
         {p.resolvido && <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-emerald-800"><Check size={14} /> Preenchido</span>}
-        {!p.resolvido && p.nivel === 'conferir' && (
+        {!p.resolvido && p.nivel === 'conferir' && p.perguntas && !p.confirmavel && (
+          <span className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold ${p.confirmado ? 'text-emerald-800' : 'text-amber-800'}`}>{p.confirmado ? <><Check size={14} /> Respondido</> : 'Escolha uma opção'}</span>
+        )}
+        {!p.resolvido && p.nivel === 'conferir' && (!p.perguntas || p.confirmavel) && (
           <button
             type="button"
             aria-pressed={p.confirmado}
             onClick={() => aoAjustar(p.confirmado ? { desconfirmar: [p.chave] } : { confirmar: [p.chave] })}
             className={`${botao} shrink-0 !px-3 !py-1.5 !text-xs ${p.confirmado ? 'bg-emerald-50 text-emerald-800' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}
           >
-            <Check size={14} /> {p.confirmado ? 'Conferido' : 'Conferi'}
+            <Check size={14} /> {p.confirmado ? 'Conferido' : p.confirmavel || 'Conferi'}
           </button>
         )}
       </div>
 
       <div className="mt-3 max-w-xl space-y-3 empty:hidden">
+        {p.perguntas && <Perguntas p={p} aoAjustar={aoAjustar} />}
         {p.campo && (
           <Campo
             id={idCampo}
@@ -132,15 +206,6 @@ function Pendencia({ p, dados, escolhas, aoAjustar }) {
               </label>
             ))}
           </div>
-        )}
-        {p.sugestaoEstudos && (
-          <button
-            type="button"
-            className={`${secundario} !py-1.5 !text-xs`}
-            onClick={() => aoAjustar({ correcoes: { estudos: Object.fromEntries(Object.entries(p.sugestaoEstudos.valores).map(([n, v]) => [n, { [p.sugestaoEstudos.campo]: v }])) } })}
-          >
-            {p.sugestaoEstudos.rotulo}
-          </button>
         )}
       </div>
     </li>
@@ -449,7 +514,6 @@ export default function EnvioZip({ id }) {
             {EQUIPAMENTOS.map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}
           </select>
         </label>
-        {conferir.filter((p) => p.codigo === 'equipamento_divergente').map((p) => <p key={p.chave} className="mt-2 text-sm text-amber-800">{p.titulo}. {p.detalhe}</p>)}
       </section>
 
       {listaFalta.length > 0 && (
@@ -509,7 +573,7 @@ export default function EnvioZip({ id }) {
             {conferir.some((p) => !p.confirmado) ? <AlertCircle size={18} className="text-amber-600" /> : <CheckCircle2 size={18} className="text-emerald-600" />} {conferir.length ? `Confira (${conferir.filter((p) => p.confirmado).length} de ${conferir.length})` : 'Nada para conferir'}
           </h2>
           <ul className="divide-y divide-slate-100">
-            {listaConferir.map((p) => <Pendencia key={p.resolvido || p.campo ? p.codigo : p.chave} p={p} dados={r.dados} escolhas={r.escolhas} aoAjustar={ajustar} />)}
+            {listaConferir.map((p) => <Pendencia key={p.resolvido || p.campo || p.perguntas ? p.codigo : p.chave} p={p} dados={r.dados} escolhas={r.escolhas} aoAjustar={ajustar} />)}
           </ul>
         </section>
       )}

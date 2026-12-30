@@ -19,7 +19,11 @@ const semRepetir = (faixas) => [...new Map(faixas.map((f) => [f.join('|'), f])).
 
 const materialDaCarga = (pdf) => pdf?.ensaio?.produto?.match(/(?:^|\|)\s*(?:com\s+)?carga\s+([^|]+)$/i)?.[1].trim();
 
-function montarCamara({ dados, tabelas, pdfs, textoCriterio, avisos, formatar }) {
+// Critério que a pessoa escolheu ou digitou na revisão ("140°C a 160°C")
+const faixasEscolhidas = (texto) => lerFaixas(String(texto || '').replace(/(\d)\s*(?=(?:a|à|e|;|,\s|$))/gi, '$1°C '));
+const textoDasFaixas = (faixas) => faixas.map((f) => f.map(graus).join(' a ')).join(' e ');
+
+function montarCamara({ dados, tabelas, pdfs, escolhido, textoCriterio, avisos, formatar }) {
   const g = (n) => (n === null || n === undefined ? '-' : `${formatar(n)}°C`);
 
   // Programação
@@ -35,9 +39,11 @@ function montarCamara({ dados, tabelas, pdfs, textoCriterio, avisos, formatar })
   // Critérios: os da ficha; se ela não trouxer faixa, os que o PDF usou
   const daFicha = semRepetir(textoCriterio.flatMap(lerFaixas));
   const dosPdfs = semRepetir(pdfs.map((p) => p.valsuite?.limites).filter(Boolean));
-  const faixas = daFicha.length ? daFicha : dosPdfs;
+  const daPessoa = semRepetir(faixasEscolhidas(escolhido));
+  const faixas = daPessoa.length ? daPessoa : daFicha.length ? daFicha : dosPdfs;
   const conhecida = (f) => daFicha.some((x) => x.join() === f.join());
   if (daFicha.length && dosPdfs.some((f) => !conhecida(f))) {
+    dados.criterio_opcoes = [textoDasFaixas(daFicha), textoDasFaixas(dosPdfs)];
     avisos.push(`Critério: a ficha diz ${daFicha.map((f) => f.map(graus).join(' a ')).join(' e ')}, mas há PDF com ${dosPdfs.filter((f) => !conhecida(f)).map((f) => f.map(graus).join(' a ')).join(' e ')}.`);
   }
   dados.criterios = faixas.map(([min, max]) => ({ min: graus(min), max: graus(max) }));
@@ -128,4 +134,4 @@ function montarCamara({ dados, tabelas, pdfs, textoCriterio, avisos, formatar })
   }
 }
 
-module.exports = { montarCamara, formatarGraus, lerFaixas, graus };
+module.exports = { faixasEscolhidas, textoDasFaixas, montarCamara, formatarGraus, lerFaixas, graus };

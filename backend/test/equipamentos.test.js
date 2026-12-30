@@ -79,6 +79,17 @@ const FICHA_ESTUFA = () => ficha({
   ...estudos([['1', 'N/C', dia(17), 'Carga', 'Aprovado'], ['2', 'N/C', dia(19), 'Carga', 'Aprovado'], ['3', 'N/C', dia(20), 'Carga', 'Aprovado'], ['4', 'N/C', dia(20), 'Carga', 'Aprovado'], ['5', '', dia(1), 'Carga', 'Aprovado'], ['6', '', dia(2), 'Carga', 'Aprovado'], ['7']]),
 });
 
+test('critério escolhido ou digitado na revisão vale mais que o da ficha', () => {
+  const f = FICHA_ESTUFA();
+  f.grade.find((c) => c.endereco === 'C39').valor = 'Temperatura 140°C à 160°C';
+  const sem = montarDados({ ficha: f, pdfs: ESTUFA(), equipamentoId: 'camara' });
+  assert.deepEqual(sem.dados.criterio_opcoes, ['140,0°C a 160,0°C', '140,0°C a 160,0°C e 170,0°C a 190,0°C']);
+  for (const escolhido of [sem.dados.criterio_opcoes[1], '140 a 160; 170 a 190']) {
+    const { dados } = montarDados({ ficha: f, pdfs: ESTUFA(), equipamentoId: 'camara', manuais: { criterio_faixas: escolhido } });
+    assert.deepEqual(dados.criterios, [{ min: '140,0°C', max: '160,0°C' }, { min: '170,0°C', max: '190,0°C' }]);
+  }
+});
+
 test('estufa: dois estudos de 24 h, porta, energia e sobras da ficha', () => {
   const { dados, avisos } = montarDados({ ficha: FICHA_ESTUFA(), pdfs: ESTUFA(), equipamentoId: 'camara' });
   assert.equal(dados.estudos.length, 4);

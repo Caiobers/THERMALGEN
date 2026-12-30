@@ -305,12 +305,16 @@ function manterResolvidos(anterior, pendencias, meta) {
   for (const p of [...(anterior?.resolvidos || []), ...(anterior?.pendencias || [])]) {
     if (agora.has(p.codigo) || r.has(p.codigo)) continue;
     const valor = p.campo && ler(meta.ajustes, p.campo.caminho);
-    const estudos = p.corrigirEstudos || p.sugestaoEstudos;
-    const nums = p.corrigirEstudos?.numeros || Object.keys(p.sugestaoEstudos?.valores || {});
-    const feito = p.campo ? limpo(valor)
+    const estudos = p.corrigirEstudos;
+    const nums = p.corrigirEstudos?.numeros || [];
+    const perguntas = p.perguntas?.map((q) => {
+      const atual = limpo(ler({ ...meta.ajustes, escolhas: meta.escolhas, equipamentoId: meta.equipamentoConfirmado ? meta.equipamentoId : '' }, q.caminho));
+      return { ...q, atual, respondido: !!atual };
+    });
+    const feito = perguntas ? perguntas.some((q) => q.respondido) : p.campo ? limpo(valor)
       : estudos ? nums.some((n) => limpo(meta.ajustes?.correcoes?.estudos?.[n]?.[estudos.campo]))
         : p.opcoes ? p.opcoes.some((o) => o.id === ler(meta.escolhas, p.escolha)) : false;
-    if (feito) r.set(p.codigo, { ...p, confirmado: false, ...(p.campo ? { campo: { ...p.campo, valor } } : {}) });
+    if (feito) r.set(p.codigo, { ...p, confirmado: false, ...(perguntas ? { perguntas } : {}), ...(p.campo ? { campo: { ...p.campo, valor } } : {}) });
   }
   return [...r.values()];
 }
@@ -320,7 +324,7 @@ async function revisarSemFila(id) {
   const { meta, pendencias } = r;
   const resolvidos = manterResolvidos(lerRevisao(id), pendencias, meta);
   const confirmados = new Set(meta.confirmados || []);
-  for (const p of pendencias) p.confirmado = p.nivel === 'conferir' && confirmados.has(p.chave);
+  for (const p of pendencias) p.confirmado = p.nivel === 'conferir' && (confirmados.has(p.chave) || (!p.porChave && !!p.perguntas?.length && p.perguntas.every((q) => q.respondido)));
   const bloqueiam = pendencias.filter((p) => p.nivel === 'falta').length;
   const aConferir = pendencias.filter((p) => p.nivel === 'conferir' && !p.confirmado).length;
   const { linhasTexto, ...dados } = r.dados;

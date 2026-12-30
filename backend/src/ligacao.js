@@ -15,13 +15,13 @@ const ts = (t) => {
 };
 const semZeros = (n) => String(n ?? '').match(/\d+/)?.[0].replace(/^0+(?=\d)/, '') || null;
 
-// "Prog 03 Inst 01", "Programa 05", "17-Liquidos", "05- Descontaminação"
+// "Prog 03 Inst 01", "Programa 05", "17-Liquidos", "05- Descontaminação", "02 Uniformes"
 function numerosDePrograma(t, { noComeco = true } = {}) {
   const r = new Set();
   for (const m of texto(t).matchAll(/\bprog(?:rama)?\b[\s.:°ºn-]*0*(\d{1,3})\b/g)) r.add(m[1]);
   if (noComeco) for (const parte of texto(t).split('|')) {
-    const m = parte.match(/^\s*0*(\d{1,3})\s*-\s*[a-z]/);
-    if (m) r.add(m[1]);
+    const m = parte.match(/^\s*0*(\d{1,3})\s*[-–.]?\s+(?!(?:min|minutos?|h|horas?|seg|segundos?|c|graus|x|l|litros?)\b)[a-z]|^\s*0*(\d{1,3})\s*[-–]\s*[a-z]/);
+    if (m) r.add(m[1] || m[2]);
   }
   return r;
 }
@@ -108,7 +108,7 @@ function ligar(linhas, pdfs, { numeroDoEstudo, escolhidos = {} }) {
     const cruzado = todosGrupos.some((o) => o !== g && o.candidatos.some((p) => g.candidatos.includes(p)));
     if (cruzado || g.linhas.length !== g.candidatos.length || new Set(g.linhas.map((l) => l.ficha)).size > 1) continue;
     const ordenados = [...g.candidatos].sort((a, b) => (Number(a.numero) || 999) - (Number(b.numero) || 999) || a.pdf.nome.localeCompare(b.pdf.nome, 'pt', { numeric: true }));
-    g.linhas.forEach((l, i) => { unir(l, ordenados[i]); porOrdem.push({ linha: l, pdf: ordenados[i].pdf }); });
+    g.linhas.forEach((l, i) => { unir(l, ordenados[i]); if (g.linhas.length > 1) porOrdem.push({ linha: l, pdf: ordenados[i].pdf, grupo: todosGrupos.indexOf(g) }); });
   }
 
   // 4. Linha sem programa e sem data: só resta o número, e nunca um PDF que

@@ -417,6 +417,8 @@ function extrairDadosFichaCodigos(ficha) {
       const celNum = row.find((x) => x.coluna === colNum)?.valor;
       if (!celNum || String(celNum).trim() === '' || String(celNum).includes('[preencher]') || celNum === 'N/C') break;
 
+      // Acabou a tabela: "Comentários Gerais" e o que vem depois não são estudos.
+      if (!/^\D{0,12}\d{1,3}\s*[°ºª]?\s*(?:estudo)?$/i.test(String(celNum).trim())) break;
       const m = String(celNum).match(/\d+/);
       const numero = m ? m[0] : String(estudos.length + 1);
 
@@ -595,7 +597,7 @@ function parearPorConteudo(fichas, pdfs, escolhidos, avisos) {
   return {
     pares, estudos,
     ligacao: {
-      porOrdem: r.porOrdem.map(({ linha, pdf }) => ({ ficha: linha.ficha + 1, numero_ficha: linha.numero, numero: numeroDe.get(linha), pdf: pdfDe(pdf) })),
+      porOrdem: r.porOrdem.map(({ linha, pdf, grupo }) => ({ chave: linha.chave, grupo, ficha: linha.ficha + 1, numero_ficha: linha.numero, numero: numeroDe.get(linha), pdf: pdfDe(pdf) })),
       duvidas: r.duvidas.map(({ linha, candidatos }) => ({
         chave: linha.chave, ficha: linha.ficha + 1, numero_ficha: linha.numero, numero: numeroDe.get(linha),
         programa: linha.programa, data: linha.data, tipo: linha.tipo, candidatos: candidatos.map(pdfDe),
@@ -800,7 +802,8 @@ function transdutorPeloRotulo(ficha) {
   for (const c of ficha.grade) {
     const t = normalizar(c.valor);
     if (c.coluna > 2 || !/transdutor/.test(t) || !/pressao/.test(t) || /certificado|calibra/.test(t)) continue;
-    const v = ficha.grade.filter((x) => x.aba === c.aba && x.linha === c.linha && x.coluna > c.coluna).sort((a, b) => a.coluna - b.coluna)[0];
+    const v = ficha.grade.filter((x) => x.aba === c.aba && x.linha === c.linha && x.coluna > c.coluna && normalizar(x.valor) !== t) // célula mesclada repete o rótulo
+      .sort((a, b) => a.coluna - b.coluna)[0];
     if (v && !naoInformado(v.valor)) return valorParaTexto(v.valor);
   }
   return '';
@@ -830,31 +833,39 @@ function camposDaFicha(f, ctx, avisos) {
 }
 
 // A primeira ficha manda; a outra completa o que falta. Valor diferente nas duas
-// não é escolhido em silêncio: volta em `diferencas` para a pessoa conferir.
-function juntarCampos(listas) {
+// não é escolhido em silêncio: volta em `diferencas` para a pessoa decidir.
+function juntarCampos(listas, nomes = []) {
   const [base, ...outras] = listas;
   const dados = { ...base };
+  const veioDe = {}; // tag -> ficha de onde saiu o valor usado
   const diferencas = [];
   const aprovadores = [1, 2, 3].map((n) => `aprovador${n}_nome`);
-  for (const o of outras) {
-    if (aprovadores.every((t) => naoInformado(dados[t]))) for (const t of Object.keys(o)) if (/^aprovador/.test(t)) dados[t] = o[t];
+  outras.forEach((o, k) => {
+    const i = k + 1;
+    const divergiu = (tag, outro, mais) => diferencas.push({ tag, usado: dados[tag], outro, origens: [nomes[veioDe[tag] || 0], nomes[i]], ...(mais ? { mais } : {}) });
+    if (aprovadores.every((t) => naoInformado(dados[t]))) {
+      for (const t of Object.keys(o)) if (/^aprovador/.test(t)) { dados[t] = o[t]; veioDe[t] = i; }
+    }
     for (const t of aprovadores) {
-      if (!naoInformado(o[t]) && !aprovadores.some((x) => mesmo(dados[x], o[t]))) diferencas.push({ tag: 'aprovador1_nome', usado: dados.aprovador1_nome, outro: o[t] });
+      if (naoInformado(o[t]) || aprovadores.some((x) => mesmo(dados[x], o[t]))) continue;
+      const n = t.match(/\d/)[0];
+      const cargo = (d, m) => ({ aprovador1_resp: d[`aprovador${m}_resp`] || '', aprovador1_depto: d[`aprovador${m}_depto`] || '' });
+      divergiu('aprovador1_nome', o[t], [cargo(dados, 1), cargo(o, n)]);
     }
     for (const [tag, v] of Object.entries(o)) {
       if (/^aprovador/.test(tag) || ['auto', 'fixo'].includes(CAMPOS[tag].origem) || naoInformado(v)) continue;
-      if (naoInformado(dados[tag])) dados[tag] = v;
+      if (naoInformado(dados[tag])) { dados[tag] = v; veioDe[tag] = i; }
       else if (mesmo(dados[tag], v)) continue;
       else if (tag === 'comentarios') dados[tag] = `${dados[tag]}\n${v}`;
-      else diferencas.push({ tag, usado: dados[tag], outro: v });
+      else divergiu(tag, v);
     }
-  }
+  });
   return { dados, diferencas };
 }
 
 // ---- Função principal -------------------------------------------------------
 // `fichas` são as fichas que se complementam; `ficha` é o caso comum, de uma só.
-function montarDados({ ficha, fichas, pdfs, manuais = {}, equipamentoId, customMapeamento = {}, correcoes = {}, ligacoes = {} }) {
+function montarDados({ ficha, fichas, pdfs, manuais = {}, equipamentoId, customMapeamento = {}, correcoes = {}, escolhas = {} }) {
   const avisos = [];
   const lidas = (fichas?.length ? fichas : ficha ? [ficha] : []).map((f) => lerUmaFicha(f, avisos));
   if (lidas.length > 1) lidas.sort((a, b) => (primeiraData(a) === primeiraData(b) ? 0 : primeiraData(a) - primeiraData(b)));
@@ -863,17 +874,25 @@ function montarDados({ ficha, fichas, pdfs, manuais = {}, equipamentoId, customM
 
   const tabelas = { programas: [], estudos: [] };
   const diferencas = [];
-  for (const p of lidas.flatMap((f) => f.programas)) {
+  for (const p of lidas.flatMap((f, i) => f.programas.map((x) => ({ ...x, de: i })))) {
     const iguais = tabelas.programas.filter((x) => mesmo(x.nome, p.nome));
     if (varias && iguais.some((x) => ['temperatura', 'tempo_exposicao', 'tempo_secagem'].every((k) => mesmo(x[k], p[k])))) continue;
-    if (varias && iguais.length) diferencas.push({ programa: p.nome });
+    if (varias && iguais.length) {
+      const como = (x) => [x.temperatura, x.tempo_exposicao, x.tempo_secagem].filter((v) => v && v !== '-').join(', ') || 'sem valores';
+      diferencas.push({ programa: p.nome, opcoes: [iguais[0], p].map((x) => ({ valor: String(x.de + 1), rotulo: como(x), origem: lidas[x.de].nome })) });
+    }
     tabelas.programas.push(p);
   }
+  // Programa repetido com valores diferentes: fica o da ficha que a pessoa escolheu
+  tabelas.programas = tabelas.programas.filter((p) => {
+    const de = escolhas.programas?.[p.nome];
+    return !['1', '2', '3'].includes(de) || String(p.de + 1) === de || !tabelas.programas.some((x) => mesmo(x.nome, p.nome) && String(x.de + 1) === de);
+  }).map(({ de, ...p }) => p);
 
   let pares;
   let ligacao = { porOrdem: [], duvidas: [] };
   if (varias || (lidas.length && outraRodada(lidas[0].estudos, pdfs, numeroDoEstudo))) {
-    ({ pares, ligacao, estudos: tabelas.estudos } = parearPorConteudo(lidas, pdfs, ligacoes, avisos));
+    ({ pares, ligacao, estudos: tabelas.estudos } = parearPorConteudo(lidas, pdfs, escolhas.ligacoes || {}, avisos));
   } else {
     // Linha solta depois das linhas em branco, sem programa, sem data e sem PDF, é resto do formulário.
     const comPdf = new Set(pdfs.map(numeroDoEstudo));
@@ -882,6 +901,8 @@ function montarDados({ ficha, fichas, pdfs, manuais = {}, equipamentoId, customM
     pares = parearEstudos(tabelas.estudos, pdfs, avisos);
   }
   const semProgramaNemData = pares.filter((x) => x.i >= 0 && x.pdf && semDados(tabelas.estudos[x.i])).map((x) => tabelas.estudos[x.i].numero);
+
+  const estudosOriginais = Object.fromEntries(tabelas.estudos.map((e) => [e.numero, { programa: e.programa, data: e.data, tipo: e.tipo, resultado: e.resultado }]));
 
   // O que a pessoa corrigiu na revisão vale mais que a ficha.
   tabelas.programas = tabelas.programas.map((p, i) => ({ ...p, ...(correcoes.programas?.[i] || {}) }));
@@ -897,9 +918,12 @@ function montarDados({ ficha, fichas, pdfs, manuais = {}, equipamentoId, customM
   if (manuais.testes_limpeza) dados.testes_limpeza = manuais.testes_limpeza;
   if (manuais.conclusao_manual) dados.conclusao_manual = manuais.conclusao_manual;
 
-  const lidos = juntarCampos((lidas.length ? lidas : [null]).map((f, i) => camposDaFicha(f, ctx, i ? [] : avisos)));
-  Object.assign(dados, lidos.dados);
-  diferencas.push(...lidos.diferencas);
+  const nomes = lidas.map((f) => f.nome);
+  const lerCampos = (c, av) => juntarCampos((lidas.length ? lidas : [null]).map((f, i) => camposDaFicha(f, c, i ? [] : av)), nomes);
+  Object.assign(dados, lerCampos(ctx, avisos).dados);
+  // As diferenças são as dos arquivos, com ou sem resposta da pessoa.
+  const original = lerCampos({ ...ctx, manuais: {} }, []);
+  diferencas.push(...original.diferencas);
 
   for (const [tag, valor] of Object.entries(correcoes.campos || {})) {
     if (campoSeAplica(tag, equipamentoId)) dados[tag] = String(valor ?? '').trim();
@@ -1021,8 +1045,8 @@ function montarDados({ ficha, fichas, pdfs, manuais = {}, equipamentoId, customM
     }
   }
 
-  if (equipamentoId === 'peroxido') montarPeroxido({ dados, tabelas, pdfs, ficha: ['C36', 'C37', 'C38', 'C39'].map((c) => valorParaTexto(celulaDaFicha(fichaIdx, c)?.valor)), avisos });
-  if (equipamentoId === 'camara') montarCamara({ dados, tabelas, pdfs, textoCriterio: [valorParaTexto(celulaDaFicha(fichaIdx, 'C37')?.valor), valorParaTexto(celulaDaFicha(fichaIdx, 'C39')?.valor)].filter((t) => t && !/^n\/?a$/i.test(t)), avisos, formatar });
+  if (equipamentoId === 'peroxido') montarPeroxido({ dados, tabelas, pdfs, escolhido: manuais.criterio_faixas, ficha: ['C36', 'C37', 'C38', 'C39'].map((c) => valorParaTexto(celulaDaFicha(fichaIdx, c)?.valor)), avisos });
+  if (equipamentoId === 'camara') montarCamara({ dados, tabelas, pdfs, escolhido: manuais.criterio_faixas, textoCriterio: [valorParaTexto(celulaDaFicha(fichaIdx, 'C37')?.valor), valorParaTexto(celulaDaFicha(fichaIdx, 'C39')?.valor)].filter((t) => t && !/^n\/?a$/i.test(t)), avisos, formatar });
 
   // Tags soltas: {estudo1_t_min} ... {estudoN_f0}
   const camposEstudo =
@@ -1067,7 +1091,7 @@ function montarDados({ ficha, fichas, pdfs, manuais = {}, equipamentoId, customM
   }
 
   return {
-    dados: prepararParaTemplate(dados, equipamentoId), avisos, ligacao, diferencas, semProgramaNemData,
+    dados: prepararParaTemplate(dados, equipamentoId), avisos, ligacao, diferencas, semProgramaNemData, original: original.dados, estudosOriginais,
     fichasLidas: lidas.map((f) => ({ nome: f.nome, quantidade: f.quantidade, estudos: f.estudos.filter((e) => e.programa || e.resultado || e.data).length })),
   };
 }

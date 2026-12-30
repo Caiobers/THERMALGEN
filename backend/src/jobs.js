@@ -185,7 +185,7 @@ async function processarJob(id) {
     equipamentoId: meta.equipamentoId,
     customMapeamento: meta.mapeamento || {},
     correcoes: meta.correcoes || {},
-    ligacoes: meta.escolhas?.ligacoes || {},
+    escolhas: meta.escolhas || {},
   });
   avisos.push(...avisosMapa);
 

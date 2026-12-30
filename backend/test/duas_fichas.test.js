@@ -31,7 +31,7 @@ const comCodigos = (estudos, mais = {}) => {
 };
 const semCodigos = (estudos, mais = {}) => {
   const c = { A4: 'Número do relatório', C4: 'L01T01L2026-01', A6: 'Cliente', C6: 'Hospital Um', A16: 'Nome do equipamento', C16: 'Autoclave Horizontal', A19: 'Número de série', C19: 'N/A', A25: 'Umidade relativa (%)', C25: '62',
-    A29: 'Nome do programa', A30: '17-Liquidos', C30: '121', D30: '15', A44: 'Patrimônio e NS do Transdutor de Pressão', C44: 'T-20', A47: 'N° do Estudo', C46: estudos.length, ...mais };
+    A29: 'Nome do programa', A30: '17-Liquidos', C30: '121', D30: '15', A44: 'Patrimônio e NS do Transdutor de Pressão', B44: 'Patrimônio e NS do Transdutor de Pressão', C44: 'T-20', A47: 'N° do Estudo', C46: estudos.length, ...mais };
   estudos.forEach(([n, prog, data, tipo, res], i) => Object.assign(c, { [`A${48 + i}`]: n, [`B${48 + i}`]: prog, [`C${48 + i}`]: data, [`D${48 + i}`]: tipo, [`E${48 + i}`]: res }));
   return ficha('Ficha B.xlsx', c);
 };
@@ -49,6 +49,7 @@ const PDFS = () => [
 const A = (mais) => comCodigos([
   ['1', 'Prog 03 Inst 01', 'Vazio', 'Aprovado', '16/11/2026'], ['2', 'Prog 03 Inst 01', 'Vazio', 'Aprovado', '16/11/2026'],
   ['3', '', '', '', ''], ['Estudo 3', '', 'Carga', 'Reprovado', ''], ['Estudo 4', '', 'Carga', 'Aprovado', ''],
+  ['Comentários Gerais', 'Comentários Gerais', 'Comentários Gerais', '', ''], ['Bioindicador lote 7', 'texto', 'texto', 'texto', ''],
 ], mais);
 const B = (mais) => semCodigos([['1', '17-Liquidos', '14/12/2026', 'Carga', 'Aprovado'], ['2', '17-Liquidos', '14/12/2026', 'Carga', 'Aprovado']], mais);
 const juntar = (fichas, pdfs = PDFS(), mais = {}) => montarDados({ fichas, pdfs, equipamentoId: 'autoclave', ...mais });
@@ -82,12 +83,29 @@ test('uma ficha só: linhas depois das em branco são lidas, e o resto do formul
   assert.deepEqual(r.dados.estudos.map((e) => [e.numero, e.arquivo.slice(0, 2), e.resultado]), [['1', '01', 'Aprovado'], ['2', '02', 'Aprovado'], ['3', '03', 'Reprovado']]);
 });
 
+test('número do programa na ficha, no PDF e no Anexo A', () => {
+  const { numerosDePrograma } = require('../src/ligacao');
+  const casos = { 'Prog 03 Inst 01': '3', '17-Liquidos': '17', '17 - Liquidos (Meios)': '17', '02 Uniformes': '2', '15  Instrumental 3': '15', '121°C / 15 Minutos': '', '15 min': '' };
+  for (const [t, n] of Object.entries(casos)) assert.equal([...numerosDePrograma(t)].join(), n, t);
+});
+
+test('Vazio depois de Carga: os quadros do Word não se juntam', () => {
+  const { gerarRelatorio } = require('../src/gerador');
+  const est = (numero, f0) => ({ numero, tipo: f0 ? 'Carga' : 'Vazio', t_min: '1', t_max: '2', t_media: '3', p_min: '1', p_max: '2', p_media: '3', f0, resultado: 'Aprovado', fases: [] });
+  const { prepararParaTemplate } = require('../src/finalizar');
+  for (const eq of ['autoclave', 'termodesinfectora']) {
+    const doc = new PizZip(gerarRelatorio(cfg.TEMPLATES[eq], prepararParaTemplate({ estudos: [est('71', '20'), est('72', ''), est('73', '20')] }, eq))).file('word/document.xml').asText();
+    const quadros = doc.slice(doc.lastIndexOf('<w:tbl>', doc.search(/Estudo (?:<[^>]+>)*71</)));
+    assert.doesNotMatch(quadros.slice(0, quadros.lastIndexOf('73')), /<\/w:tbl>\s*<w:tbl>/, eq);
+  }
+});
+
 test('sem certeza, não liga: a pessoa escolhe e a escolha vale', () => {
   const pdfs = [...PDFS(), pdf('06_Autoclave.pdf', '14/12/2026', 'Autoclave | 17 - Liquidos (Meios)', '', 121.06)];
   const r = juntar([A(), B()], pdfs);
   assert.deepEqual(r.ligacao.duvidas.map((d) => [d.chave, d.candidatos.length]), [['F2-1', 3], ['F2-2', 3]]);
   assert.ok(r.dados.estudos.filter((e) => e.ficha === 2).every((e) => !e.arquivo && e.t_min === '-'));
-  const s = juntar([A(), B()], pdfs, { ligacoes: { 'F2-1': 'id-06_Autoclave.pdf', 'F2-2': 'id-04_Autoclave.pdf' } });
+  const s = juntar([A(), B()], pdfs, { escolhas: { ligacoes: { 'F2-1': 'id-06_Autoclave.pdf', 'F2-2': 'id-04_Autoclave.pdf' } } });
   assert.deepEqual(s.dados.estudos.filter((e) => e.ficha === 2).map((e) => [e.numero, e.numero_ficha]), [['4', '2'], ['6', '1']]);
 });
 
@@ -123,8 +141,12 @@ test('pendências das duas fichas', () => {
   for (const c of ['ligacao_na_ordem', 'estudo_so_pelo_numero', 'fichas_diferem_ambiente_umidade', 'fichas_diferem_transdutor_pressao', 'linhas_sobrando']) assert.equal(cod(c)?.nivel, 'conferir', c);
   for (const c of ['pressao_ausente', 'estatistica_ausente', 'pdf_sem_estudo', 'ficha_ilegivel', 'quantidade']) assert.equal(cod(c), undefined, c);
   assert.doesNotMatch(cod('letalidade_ausente').detalhe, /\b[12]\b/, 'Vazio não é cobrado de F0');
-  assert.deepEqual(cod('fichas_diferem_transdutor_pressao').campo.caminho, 'manuais.transdutor_pressao');
-  assert.ok(!ver({ ...meta, ajustes: { manuais: { transdutor_pressao: 'T-20' } } }).some((x) => x.codigo === 'fichas_diferem_transdutor_pressao'));
+  const t = cod('fichas_diferem_transdutor_pressao');
+  assert.deepEqual(t.perguntas[0].caminho, ['manuais', 'transdutor_pressao']);
+  assert.deepEqual(t.perguntas[0].opcoes.map((o) => [o.valor, o.origem]), [['T-10', 'Ficha A.xlsx'], ['T-20', 'Ficha B.xlsx']]);
+  const so = cod('estudo_so_pelo_numero');
+  assert.deepEqual(so.perguntas.map((q) => [q.rotulo, q.opcoes.map((o) => `${o.valor}${o.origem ? '*' : ''}`).join()]), [['Estudo 3', 'Aprovado,Reprovado*']]);
+  assert.deepEqual(cod('data_divergente').perguntas.map((q) => q.opcoes.map((o) => o.valor)), [['16/11/2026', '17/11/2026'], ['27/11/2026']]);
 });
 
 test('usar juntas: escolha no zip, troca do zip e Word desatualizado', async () => {
@@ -153,6 +175,16 @@ test('usar juntas: escolha no zip, troca do zip e Word desatualizado', async () 
     assert.ok(!r.pendencias.some((p) => p.codigo === 'ficha_multipla') && r.resolvidos.some((p) => p.codigo === 'ficha_multipla'));
     assert.equal(r.dados.estudos.filter((e) => e.ficha === 2).length, 2);
     assert.notEqual(impressao(lerMeta(id)), antes);
+    // Conflito: escolher uma opção resolve; a pergunta fica na tela e volta se os arquivos mudarem.
+    const acha = (x, c) => x.pendencias.find((p) => p.codigo === c);
+    let t = acha(r, 'fichas_diferem_transdutor_pressao');
+    assert.equal(t.confirmado, false);
+    const responder = async (v) => pacote.ajustar(id, { manuais: { transdutor_pressao: v }, confirmar: [t.chave] });
+    r = await responder('T-20');
+    assert.equal(r.dados.transdutor_pressao, 'T-20');
+    assert.deepEqual([acha(r, t.codigo).confirmado, acha(r, t.codigo).perguntas[0].atual], [true, 'T-20']);
+    r = await responder('T-99 digitado');
+    assert.deepEqual([r.dados.transdutor_pressao, acha(r, t.codigo).confirmado, acha(r, t.codigo).perguntas[0].opcoes.length], ['T-99 digitado', true, 2]);
     const meta = lerMeta(id);
     const outros = meta.itens.map((i) => ({ ...i, id: `n-${i.id}` }));
     assert.deepEqual(levarEscolhas(meta.escolhas, meta.itens, outros), { ficha: 'todas' });

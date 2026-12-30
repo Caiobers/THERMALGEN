@@ -26,6 +26,7 @@ function impressao(meta) {
   if (fichasDe(meta).length > 1) base.fichas = fichasDe(meta).map(hash);
   if (anexosDe(meta).length > 1) base.anexos = anexosDe(meta).map(hash);
   const ligacoes = Object.entries(meta.escolhas?.ligacoes || {});
+  if (Object.keys(meta.escolhas?.programas || {}).length) base.programas = meta.escolhas.programas;
   if (ligacoes.length) base.ligacoes = Object.fromEntries(ligacoes.map(([k, id]) => [k, hash({ id })]));
   return crypto.createHash('sha1').update(JSON.stringify(ordenado(base))).digest('hex');
 }
