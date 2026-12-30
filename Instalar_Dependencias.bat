@@ -27,7 +27,7 @@ echo [1/3] Instalando dependencias do Servidor (Backend)...
 cd backend
 call npm install
 echo Instalando biblioteca de Automacao Word (pywin32)...
-python -m pip install pywin32
+python -m pip install pywin32 lxml
 cd ..
 
 echo.

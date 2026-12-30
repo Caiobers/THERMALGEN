@@ -1,0 +1,268 @@
+// Junta tudo o que veio no zip de UM equipamento: escolhe os arquivos certos,
+// liga cada PDF ao seu estudo e guarda o resultado como um envio normal
+// (uploads/<id>/meta.json), para o resto do sistema funcionar igual.
+const fs = require('fs');
+const path = require('path');
+const { pastaDoJob, lerMeta, salvarMeta, processarJob } = require('../jobs');
+const { numeroDoEstudo, normalizar, indexarFicha, celulaDaFicha, valorParaTexto } = require('../mapping');
+const { lerFicha } = require('../extratores/xlsx');
+const { abrirZip } = require('./zip');
+const { classificar, compactar, ROTULOS } = require('./classificar');
+const { levantarPendencias } = require('./pendencias');
+
+const andamento = new Map(); // id -> { estado, etapa, feito, total, erro }
+
+const PADROES_EQUIPAMENTO = [
+  ['peroxido', /peroxido|sterrad|plasma/],
+  ['ultrassonica', /ultrass/],
+  ['termodesinfectora', /lavadora|termodesinf|termo desinf/],
+  ['autoclave', /autoclave|esteriliza/],
+  ['camara', /camara (fria|climat|term|de conserv)|estufa|freezer|refrigerador|geladeira|incubadora/],
+];
+const equipamentoPeloTexto = (t) => PADROES_EQUIPAMENTO.find(([, re]) => re.test(normalizar(t)))?.[0] || null;
+
+const numeroDoArquivo = (i) => numeroDoEstudo({ nome: i.nome, ensaio: i.info?.ensaio });
+const porNumero = (a, b) => (Number(numeroDoArquivo(a)) || 999) - (Number(numeroDoArquivo(b)) || 999) || a.nome.localeCompare(b.nome, 'pt', { numeric: true });
+
+function tirarRepetidos(itens) {
+  const vistos = new Map();
+  for (const i of itens) {
+    // fotos repetidas não atrapalham; o que decide é o conteúdo, não o nome
+    if (vistos.has(i.hash)) i.repetidoDe = vistos.get(i.hash);
+    else vistos.set(i.hash, i.id);
+  }
+}
+
+// Escolhas automáticas. Quando há mais de um candidato diferente, a pessoa decide.
+function escolher(meta) {
+  const escolhas = meta.escolhas || {};
+  const uteis = meta.itens.filter((i) => !i.repetidoDe && !i.reprovado);
+  const doTipo = (t) => uteis.filter((i) => i.tipo === t);
+  const um = (tipo) => {
+    const lista = doTipo(tipo);
+    return lista.find((i) => i.id === escolhas[tipo]) || (lista.length === 1 ? lista[0] : null);
+  };
+
+  const ficha = um('ficha');
+  const anexo = um('anexo_a');
+  const estatisticas = doTipo('estatistica').sort(porNumero);
+
+  const porEstudo = new Map();
+  for (const i of estatisticas) {
+    const n = numeroDoArquivo(i) || i.id;
+    if (!porEstudo.has(n)) porEstudo.set(n, []);
+    porEstudo.get(n).push(i);
+  }
+  const estudos = [];
+  const repetidos = [];
+  for (const [n, lista] of porEstudo) {
+    const escolhido = lista.length === 1 ? lista[0] : lista.find((i) => i.id === escolhas.estudos?.[n]);
+    if (escolhido) estudos.push(escolhido);
+    else repetidos.push({ numero: n, itens: lista.map((i) => i.id) });
+  }
+
+  const arq = (i) => (i ? { id: i.id, nome: i.nome, caminho: i.caminho } : null);
+  meta.ficha = arq(ficha);
+  meta.anexoA = arq(anexo);
+  meta.estudos = estudos.map(arq);
+  meta.estudosRepetidos = repetidos;
+}
+
+async function detectarEquipamento(meta) {
+  let daFicha = null;
+  if (meta.ficha) {
+    try {
+      const f = indexarFicha(await lerFicha(meta.ficha.caminho));
+      const cod = f.grade.find((c) => c.coluna === 1 && String(c.valor).toUpperCase() === 'EQ-001');
+      daFicha = equipamentoPeloTexto(celulaDaFicha(f, cod ? `${cod.aba}!C${cod.linha}` : 'C16')?.valor);
+    } catch { /* ficha ilegível vira pendência */ }
+  }
+  const nomes = [meta.zipNome, ...meta.itens.slice(0, 1).map((i) => i.pasta.split('/')[0])];
+  const doNome = nomes.map(equipamentoPeloTexto).find(Boolean) || null;
+  const contagem = {};
+  for (const i of meta.itens.filter((x) => ['estatistica', 'grafico', 'dados', 'visao_geral', 'original'].includes(x.tipo))) {
+    const e = equipamentoPeloTexto(`${i.nome} ${i.info?.ensaio?.nome || ''} ${i.info?.ensaio?.produto || ''}`);
+    if (e) contagem[e] = (contagem[e] || 0) + 1;
+  }
+  const dosEstudos = Object.entries(contagem).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  return { daFicha, doNome, dosEstudos, escolhido: daFicha || doNome || dosEstudos };
+}
+
+// O que a ficha diz do equipamento e do validador, para reconhecer certificados.
+async function lerIdentidade(meta) {
+  if (meta.identidade?.ficha === (meta.ficha?.id || null)) return;
+  const r = { ficha: meta.ficha?.id || null, validador: [], equipamento: [] };
+  try {
+    if (meta.ficha) {
+      const f = indexarFicha(await lerFicha(meta.ficha.caminho));
+      const cod = (c) => f.grade.find((x) => x.coluna === 1 && String(x.valor).toUpperCase() === c);
+      const valor = (codigo, celula) => {
+        const c = cod(codigo);
+        return valorParaTexto(celulaDaFicha(f, c ? `${c.aba}!C${c.linha}` : celula)?.valor);
+      };
+      const temCodigos = !!cod('EQ-001');
+      const pegar = (codigo, celula) => (temCodigos && !cod(codigo) ? '' : valor(codigo, celula));
+      const series = (t) => t.split(/[\/;,\s]+/).map(compactar).filter((x) => x.length >= 5 && /\d/.test(x));
+      r.validador = series(pegar('IN-003', 'C43'));
+      r.equipamento = [...series(pegar('EQ-004', 'C19')), ...series(pegar('EQ-005', 'C20'))];
+    }
+  } catch { /* ficha ilegível vira pendência */ }
+  meta.identidade = r;
+}
+
+// Certificado certo é o que cita o número de série do validador ou algum sensor
+// usado nos estudos. O que cita o equipamento do cliente é dele, não do validador.
+function escolherCertificados(meta) {
+  const { validador = [], equipamento = [] } = meta.identidade || {};
+  const usados = [...new Set(meta.itens.filter((i) => i.tipo === 'estatistica' && !i.repetidoDe).flatMap((i) => i.info?.sensores || []))];
+  const tem = (c, lista) => lista.some((n) => c.info.texto?.includes(n));
+  const certs = meta.itens.filter((i) => i.tipo === 'certificado_validador' && !i.repetidoDe && i.info?.numero);
+  for (const c of certs) if (tem(c, equipamento) && !tem(c, validador) && !tem(c, usados)) c.tipo = 'certificado_outro';
+  const validos = certs.filter((c) => c.tipo === 'certificado_validador');
+  const escolhido = validos.find((c) => c.id === meta.escolhas?.certificado_validador);
+  const comProva = validos.filter((c) => tem(c, validador) || tem(c, usados));
+  const unicos = new Set(validos.map((c) => c.info.numero));
+  const lista = escolhido ? [escolhido] : comProva.length ? comProva : unicos.size === 1 ? validos.slice(0, 1) : [];
+  meta.certificados = lista.map((c) => ({ id: c.id, comProva: comProva.includes(c) }));
+  return [...new Set(lista.map((c) => c.info.numero))].sort();
+}
+
+function prepararManuais(meta) {
+  const cargas = meta.itens.find((i) => i.id === meta.anexoA?.id)?.info?.cargas || [];
+  const doAnexo = {};
+  for (const c of cargas) doAnexo[c.programa] = doAnexo[c.programa] ? `${doAnexo[c.programa]} / ${c.material}` : c.material;
+  const digitados = meta.ajustes?.manuais || {};
+  const materiais = { ...doAnexo };
+  for (const [k, v] of Object.entries(digitados.materiais || {})) {
+    const igual = Object.keys(materiais).find((x) => normalizar(x) === normalizar(k));
+    if (igual) delete materiais[igual];
+    materiais[k] = v;
+  }
+
+  const numeros = escolherCertificados(meta);
+  const cert = numeros.length > 1 ? `${numeros.slice(0, -1).join(', ')} e ${numeros[numeros.length - 1]}` : numeros[0];
+
+  meta.manuais = {
+    ...(cert ? { certificado_validador: cert } : {}),
+    ...Object.fromEntries(Object.entries(digitados).filter(([, v]) => v !== '' && v !== null)),
+    materiais,
+  };
+  // Correção apagada na tela = volta a valer o que veio nos arquivos.
+  const c = meta.ajustes?.correcoes || {};
+  const preenchidos = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== '' && v !== null));
+  meta.correcoes = {
+    campos: preenchidos(c.campos),
+    estudos: Object.fromEntries(Object.entries(c.estudos || {}).map(([n, v]) => [n, preenchidos(v)])),
+  };
+}
+
+async function criarPacote(id, caminhoZip, zipNome) {
+  const status = { estado: 'processando', etapa: 'Abrindo o zip', feito: 0, total: 0 };
+  andamento.set(id, status);
+  try {
+    const pasta = pastaDoJob(id);
+    const { itens, recusados } = await abrirZip(caminhoZip, path.join(pasta, 'itens'), {
+      aoAvancar: (feito, total) => Object.assign(status, { feito, total }),
+    });
+    fs.rmSync(caminhoZip, { force: true }); // já está aberto na pasta; não ocupar duas vezes
+
+    Object.assign(status, { etapa: 'Identificando os arquivos', feito: 0, total: itens.length });
+    for (const item of itens) {
+      Object.assign(item, await classificar(item));
+      status.feito++;
+    }
+    tirarRepetidos(itens);
+
+    const meta = {
+      id, pacote: true, zipNome, criadoEm: new Date().toISOString(),
+      itens, recusados, escolhas: {}, ajustes: {}, confirmados: [], manuais: {}, mapeamento: {},
+    };
+    escolher(meta);
+    meta.equipamentoDetectado = await detectarEquipamento(meta);
+    meta.equipamentoId = meta.equipamentoDetectado.escolhido;
+    await lerIdentidade(meta);
+    prepararManuais(meta);
+    salvarMeta(id, meta);
+
+    Object.assign(status, { etapa: 'Conferindo os dados', feito: 0, total: 0 });
+    await revisar(id);
+    status.estado = 'pronto';
+  } catch (e) {
+    console.error('[ERRO pacote]', e);
+    Object.assign(status, { estado: 'erro', erro: e.message });
+    fs.rmSync(pastaDoJob(id), { recursive: true, force: true });
+  }
+}
+
+const resumoItem = (i) => ({
+  id: i.id, nome: i.nome, pasta: i.pasta, tamanho: i.tamanho, tipo: i.tipo, rotulo: ROTULOS[i.tipo],
+  motivo: i.motivo || null, reprovado: !!i.reprovado, repetidoDe: i.repetidoDe || null,
+  numero: ['estatistica', 'grafico', 'dados', 'original'].includes(i.tipo) ? numeroDoArquivo(i) : null,
+  info: i.info ? { software: i.info.software, ensaio: i.info.ensaio, numero: i.info.numero, data: i.info.data, endereco: i.info.endereco, temDados: i.info.temDados, temGrafico: i.info.temGrafico } : null,
+});
+
+async function revisar(id) {
+  const meta = lerMeta(id);
+  if (!meta?.pacote) throw Object.assign(new Error('Pacote não encontrado'), { status: 404 });
+  const r = await processarJob(id);
+  const pendencias = levantarPendencias({ meta, ...r, numeroDoArquivo });
+  const confirmados = new Set(meta.confirmados || []);
+  for (const p of pendencias) p.confirmado = p.nivel === 'conferir' && confirmados.has(p.chave);
+  const bloqueiam = pendencias.filter((p) => p.nivel === 'falta').length;
+  const aConferir = pendencias.filter((p) => p.nivel === 'conferir' && !p.confirmado).length;
+  const { linhasTexto, ...dados } = r.dados;
+  return {
+    id,
+    estado: 'pronto',
+    zipNome: meta.zipNome,
+    equipamentoId: meta.equipamentoId,
+    numero_relatorio: dados.numero_relatorio,
+    itens: meta.itens.map(resumoItem),
+    recusados: meta.recusados,
+    escolhas: meta.escolhas,
+    ajustes: meta.ajustes,
+    dados,
+    pendencias,
+    bloqueiam,
+    aConferir,
+    podeGerar: bloqueiam === 0 && aConferir === 0,
+  };
+}
+
+const ehObjeto = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const PERIGOSAS = new Set(['__proto__', 'constructor', 'prototype']);
+function juntar(a, b) {
+  const r = { ...(ehObjeto(a) ? a : {}) };
+  for (const [k, v] of Object.entries(b || {})) {
+    if (PERIGOSAS.has(k)) continue;
+    r[k] = ehObjeto(v) ? juntar(r[k], v) : v;
+  }
+  return r;
+}
+
+async function ajustar(id, corpo = {}) {
+  const meta = lerMeta(id);
+  if (!meta?.pacote) throw Object.assign(new Error('Pacote não encontrado'), { status: 404 });
+  if (ehObjeto(corpo.manuais) || ehObjeto(corpo.correcoes)) {
+    meta.ajustes = juntar(meta.ajustes, { manuais: corpo.manuais || {}, correcoes: corpo.correcoes || {} });
+  }
+  if (ehObjeto(corpo.escolhas)) meta.escolhas = juntar(meta.escolhas, corpo.escolhas);
+  if (typeof corpo.equipamentoId === 'string' && PADROES_EQUIPAMENTO.some(([e]) => e === corpo.equipamentoId)) {
+    meta.equipamentoId = corpo.equipamentoId;
+    meta.equipamentoConfirmado = true;
+  }
+  if (Array.isArray(corpo.confirmar)) meta.confirmados = [...new Set([...(meta.confirmados || []), ...corpo.confirmar.map(String)])];
+  if (Array.isArray(corpo.desconfirmar)) meta.confirmados = (meta.confirmados || []).filter((c) => !corpo.desconfirmar.includes(c));
+  escolher(meta);
+  await lerIdentidade(meta);
+  prepararManuais(meta);
+  salvarMeta(id, meta);
+  return revisar(id);
+}
+
+function situacaoDoPacote(id) {
+  const s = andamento.get(id);
+  return s && s.estado !== 'pronto' ? s : null;
+}
+
+module.exports = { criarPacote, revisar, ajustar, situacaoDoPacote, equipamentoPeloTexto };

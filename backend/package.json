@@ -5,7 +5,8 @@
   "main": "server.js",
   "scripts": {
     "dev": "node --watch --watch-path=src --watch-path=server.js server.js",
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -15,6 +16,7 @@
     "mammoth": "^1.13.0",
     "multer": "^2.0.0",
     "pdf-parse": "1.1.1",
-    "pizzip": "^3.1.7"
+    "pizzip": "^3.1.7",
+    "yauzl": "^3.4.0"
   }
 }

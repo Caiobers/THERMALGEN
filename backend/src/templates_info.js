@@ -14,6 +14,15 @@ const EQUIPAMENTOS_INFO = {
     status: 'ativo',
     detalhes: 'Gera relatórios com controle de pressão, temperatura e letalidade F0 para ciclos vazio e com carga.'
   },
+  peroxido: {
+    nome: 'Autoclave de Peróxido',
+    tipo: 'Esterilização por Peróxido de Hidrogênio',
+    norma: 'Normas citadas na ficha',
+    descricao: 'Esterilização a baixa temperatura, com critério por faixa de temperatura.',
+    cor: 'from-sky-500 to-indigo-600',
+    status: 'ativo',
+    detalhes: 'Derivado do modelo de autoclave a vapor, sem F0, pressão, estanqueidade e Bowie & Dick. Usado pelo envio por zip.'
+  },
   termodesinfectora: {
     nome: 'Lavadora Termodesinfectora',
     tipo: 'Limpeza e Termodesinfecção',

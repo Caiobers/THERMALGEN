@@ -6,6 +6,10 @@ const historicoInicial = [
   { id: 3, cliente: 'Lab Biofarma', equipamento: 'Autoclave Sercon', data: '18/08/2026', usuario: 'Luana C.', status: 'Rascunho' },
 ];
 
+// Situação devolvida pelo backend -> texto do histórico. Só vira "Aprovado"
+// quando todos os estudos estão aprovados na ficha.
+export const ROTULO_SITUACAO = { aprovado: 'Aprovado', reprovado: 'Reprovado', pendente: 'Rascunho', rascunho: 'Rascunho' };
+
 export function getHistorico() {
   const data = localStorage.getItem(HISTORICO_KEY);
   if (!data) {

@@ -4,7 +4,11 @@ const ExcelJS = require('exceljs');
 
 function valorSimples(v) {
   if (v === null || v === undefined) return '';
-  if (v instanceof Date) return v.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
+  if (v instanceof Date) {
+    // Célula só de hora vem como 30/12/1899: devolve a duração, não uma data falsa.
+    if (v.getUTCFullYear() < 1901) return v.toISOString().slice(11, 19);
+    return v.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
+  }
   if (typeof v === 'object') {
     if (Array.isArray(v.richText)) return v.richText.map((t) => t.text).join('').trim();
     if ('result' in v) return valorSimples(v.result); // célula com fórmula
@@ -39,7 +43,7 @@ async function lerFicha(origem) {
           coluna: Number(cell.col),
           valor,
           // Se for data, guarda também o valor numérico (para achar a primeira e a última).
-          ...(cell.value instanceof Date ? { data: cell.value.getTime() } : {}),
+          ...(cell.value instanceof Date && cell.value.getUTCFullYear() > 1900 ? { data: cell.value.getTime() } : {}),
         });
       });
     });

@@ -7,6 +7,7 @@ import {
 import Sidebar from './components/Sidebar.jsx';
 import EquipamentosGallery from './components/EquipamentosGallery.jsx';
 import StepperWizard from './components/StepperWizard.jsx';
+import EnvioZip from './components/EnvioZip.jsx';
 import Historico from './components/Historico.jsx';
 import TagsPanel from './components/TagsPanel.jsx';
 
@@ -44,8 +45,8 @@ class ErrorBoundary extends React.Component {
 function TelaInicio({ onNavegar }) {
   const cards = [
     {
-      rotulo: 'Novo relatório',
-      descricao: 'Inicie o fluxo de qualificação para um equipamento',
+      rotulo: 'Enviar por partes',
+      descricao: 'Sem o zip: escolha o equipamento e envie ficha, PDFs e Anexo A separados',
       icone: FlaskConical,
       cor: 'from-indigo-500 to-violet-600',
       acao: () => onNavegar('equipamentos'),
@@ -80,14 +81,14 @@ function TelaInicio({ onNavegar }) {
           </span>
         </h1>
         <p className="mb-8 max-w-lg text-sm leading-relaxed text-slate-400">
-          Envie a Ficha de Ensaio, os PDFs dos estudos e deixe o ThermalGen preencher
-          automaticamente o relatório Word com a formatação original preservada.
+          Envie o .zip que o técnico mandou. O ThermalGen acha a ficha, os PDFs e o Anexo A,
+          mostra o que falta e monta o relatório em Word.
         </p>
         <button
-          onClick={() => onNavegar('equipamentos')}
+          onClick={() => onNavegar('zip')}
           className="flex items-center gap-2 rounded-xl bg-indigo-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 hover:bg-indigo-400 transition-colors"
         >
-          Iniciar novo relatório <ChevronRight size={16} />
+          Enviar .zip do equipamento <ChevronRight size={16} />
         </button>
       </div>
 
@@ -119,6 +120,7 @@ function TelaInicio({ onNavegar }) {
 
 // ── App Shell ─────────────────────────────────────────────────────────────────
 const PAGE_TITLES = {
+  zip: { titulo: 'Novo relatório', sub: 'Um .zip por equipamento' },
   inicio: { titulo: 'Início', sub: 'Bem-vindo ao ThermalGen' },
   equipamentos: { titulo: 'Equipamentos', sub: 'Selecione um equipamento para iniciar um relatório' },
   historico: { titulo: 'Histórico', sub: 'Todos os relatórios gerados pela plataforma' },
@@ -164,6 +166,7 @@ export default function App() {
         <div className={`flex-1 ${aba === 'wizard' ? 'p-8 max-w-5xl mx-auto w-full' : 'mx-auto max-w-6xl w-full p-8'}`}>
           <ErrorBoundary>
             {aba === 'inicio' && <TelaInicio onNavegar={setAba} />}
+            {aba === 'zip' && <EnvioZip />}
             {aba === 'equipamentos' && <EquipamentosGallery onSelecionarEquipamento={selecionarEquipamento} />}
             {aba === 'wizard' && equipamentoSelecionado && (
               <StepperWizard equipamento={equipamentoSelecionado} onVoltar={voltarDaWizard} />

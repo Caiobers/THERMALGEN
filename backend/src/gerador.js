@@ -80,11 +80,4 @@ function listarTagsDoTemplate(caminhoTemplate) {
   return [...tags].sort();
 }
 
-// ---- Anexo A -----------------------------------------------------------------
-// FASE FINAL (você deixou para o fim): mesclar o Anexo A ao final do relatório.
-// Por enquanto devolve o relatório sem alterações.
-function anexarAnexoA(bufferRelatorio /*, caminhoAnexoA */) {
-  return bufferRelatorio;
-}
-
-module.exports = { gerarRelatorio, listarTagsDoTemplate, anexarAnexoA };
+module.exports = { gerarRelatorio, listarTagsDoTemplate };

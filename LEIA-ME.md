@@ -12,13 +12,44 @@ Precisa do Node.js 20+ instalado (https://nodejs.org).
 
 3. Abra no navegador: http://localhost:5173
 
+## Relatório a partir de um .zip
+
+Em **Novo relatório**, envie o .zip do técnico (um por equipamento). O programa:
+
+1. abre o zip e reconhece cada arquivo pelo conteúdo;
+2. mostra o que **falta** (trava o relatório final) e o que **conferir**;
+3. gera o Word quando não sobrar nada. Antes disso, só rascunho, com
+   `[PENDENTE]` no lugar do que falta.
+
+O zip precisa ter: ficha de ensaio (.xlsx), Anexo A (.docx), certificado do
+validador e, de cada estudo, o PDF com a estatística (no ValSuite, o PDF de
+gráficos com o Relatório de Estatísticas). Os arquivos .v8x e .dhe não bastam.
+
+Depois de atualizar o programa, rode `Instalar_Dependencias.bat` uma vez.
+
+## Testes
+
+    npm test --prefix backend
+
+O número do estudo vem do nome do PDF (`07_...pdf` é o estudo 7). Na estufa e na
+câmara, os quadros de porta e energia saem dos marcadores de tempo do ValSuite.
+A autoclave de peróxido tem modelo próprio e só funciona pelo envio do .zip.
+
+Para conferir zips reais, comparando com o relatório pronto que houver dentro:
+
+    node backend/scripts/conferir_zips.js "C:\pasta\com\zips"
+
+Não coloque arquivos de clientes neste repositório.
+
 ## Onde mexer
 
 | O que você quer                          | Arquivo                          |
 |------------------------------------------|----------------------------------|
 | Ligar uma tag do Word a um dado (de/para)| `backend/src/mapping.js`         |
 | Ajustar a leitura da matriz do PDF       | `backend/src/extratores/pdf.js`  |
-| Trocar o template Word                   | `backend/templates/modelo.docx`  |
+| Reconhecer um tipo novo de arquivo do zip| `backend/src/ingestao/classificar.js` |
+| Mudar o que falta / o que conferir       | `backend/src/ingestao/pendencias.js`  |
+| Trocar o template Word                   | `backend/templates/modelo_<equipamento>.docx` |
 
 ## Como criar um campo novo (3 passos)
 
