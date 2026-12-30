@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import Sidebar from './components/Sidebar.jsx';
+import Topo from './components/Topo.jsx';
 import Inicio from './components/Inicio.jsx';
 import EquipamentosGallery, { PaginaEquipamento } from './components/EquipamentosGallery.jsx';
 import StepperWizard from './components/StepperWizard.jsx';
@@ -69,30 +69,28 @@ export default function App() {
   }, []);
 
   const telas = {
-    inicio: ['Início', 'Envie um .zip ou continue de onde parou', <Inicio />, 'inicio'],
+    inicio: [null, null, <Inicio />, 'inicio'],
     historico: ['Histórico', 'Relatórios gerados neste computador', <Historico />, 'historico'],
     modelos: ['Modelos do Word', 'Modelos de cada equipamento e os campos que eles usam', <TagsPanel />, 'modelos'],
     equipamentos: eq
       ? [eq.nome, eq.descricao, <PaginaEquipamento key={eq.id} tipo={eq.id} />, 'equipamentos']
       : ['Equipamentos', 'Relatórios por tipo de equipamento', <EquipamentosGallery />, 'equipamentos'],
-    relatorio: parametro && ['Relatório', 'Preencha o que falta, confira e gere o Word', <EnvioZip key={parametro} id={parametro} />, 'inicio'],
+    relatorio: parametro && [null, null, <EnvioZip key={parametro} id={parametro} />, 'inicio'],
     partes: eq && eq.partes !== false && [null, null, <StepperWizard key={eq.id} equipamento={eq} onVoltar={() => irPara(`equipamentos/${eq.id}`)} />, 'equipamentos'],
   };
   const [titulo, sub, conteudo, menu] = telas[pagina] || telas.inicio;
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <Sidebar aba={menu} />
-      <main className="flex min-w-0 flex-1 flex-col">
+    <div className="flex min-h-screen flex-col bg-fundo">
+      <Topo aba={menu} />
+      <main className={`mx-auto w-full flex-1 px-6 pb-10 pt-4 sm:px-8 ${pagina === 'partes' ? 'max-w-5xl' : pagina === 'relatorio' ? 'max-w-7xl' : 'max-w-6xl'}`}>
         {titulo && (
-          <header className="border-b border-slate-200 bg-white px-8 py-4">
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900">{titulo}</h1>
-            <p className="text-sm text-slate-600">{sub}</p>
-          </header>
+          <div className="mb-6">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{titulo}</h1>
+            <p className="mt-1 text-slate-600">{sub}</p>
+          </div>
         )}
-        <div className={`mx-auto w-full flex-1 p-8 ${pagina === 'partes' ? 'max-w-5xl' : 'max-w-6xl'}`}>
-          <ErrorBoundary key={window.location.hash}>{conteudo}</ErrorBoundary>
-        </div>
+        <ErrorBoundary key={window.location.hash}>{conteudo}</ErrorBoundary>
       </main>
     </div>
   );

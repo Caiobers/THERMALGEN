@@ -17,7 +17,8 @@ Precisa do Node.js 20+ instalado (https://nodejs.org).
 Em **Início**, envie o .zip do técnico (um por equipamento). O programa:
 
 1. abre o zip e reconhece cada arquivo pelo conteúdo;
-2. mostra o que **falta** (trava o relatório final) e o que **conferir**;
+2. pergunta o que **falta** (trava o relatório final) e o que **conferir**, uma
+   coisa por vez, com o documento ao lado. **Ver a lista completa** mostra todas;
 3. gera o Word quando não sobrar nada. Antes disso, só rascunho, com
    `[PENDENTE]` no lugar do que falta.
 
@@ -34,7 +35,10 @@ Quando os arquivos se contradizem, a revisão mostra as opções achadas (A, B, 
 com a origem de cada uma, e um campo para digitar outro valor. O relatório final
 só sai depois da resposta. Se os arquivos mudarem, a pergunta volta.
 
-Os relatórios em aberto ficam na lista **Em andamento**. Se o técnico mandar um
+Em **Conferir e gerar** ficam o resumo, a tabela de estudos (com a pressão, na
+autoclave) e todos os campos para corrigir.
+
+Os relatórios em aberto ficam em **Continue de onde parou**. Se o técnico mandar um
 zip mais completo, abra o relatório e use **Trocar o zip e manter o que preenchi**:
 o que mudou nos arquivos volta para conferência.
 

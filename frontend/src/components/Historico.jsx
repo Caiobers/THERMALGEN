@@ -20,7 +20,7 @@ function LinhaEdicao({ item, aoSalvar, aoCancelar }) {
     <input aria-label={rotulo} placeholder={rotulo} className={entrada} value={f[k] || ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') aoSalvar(f); if (e.key === 'Escape') aoCancelar(); }} />
   );
   return (
-    <tr className="bg-indigo-50/50 align-top">
+    <tr className="bg-marca-50/50 align-top">
       <td className="px-4 py-3">{campo('cliente', 'Cliente')}</td>
       <td className="space-y-2 px-4 py-3">{campo('equipamento', 'Equipamento')}{campo('numero', 'Número do relatório')}</td>
       <td className="px-4 py-3">{campo('data', 'dd/mm/aaaa')}</td>

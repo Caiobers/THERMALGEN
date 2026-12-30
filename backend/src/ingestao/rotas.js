@@ -4,10 +4,12 @@ const multer = require('multer');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const mammoth = require('mammoth');
 const cfg = require('../config');
 const { pastaDoJob, lerMeta } = require('../jobs');
 const { gerarJob } = require('../gerar_job');
 const historico = require('../historico');
+const { lerFicha } = require('../extratores/xlsx');
 const { criarPacote, trocarZip, revisar, revisarSemFila, ajustar, arquivar, listarPacotes, emFila, exigirLivre, situacaoDoPacote } = require('./pacote');
 
 const rotas = express.Router();
@@ -123,6 +125,30 @@ rotas.get('/:id/itens/:item', tratar(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Disposition', `${vePagina ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(item.nome)}`);
   res.sendFile(item.caminho);
+}));
+
+// Ficha e Anexo A como texto simples, para consultar ao lado da pergunta.
+const MAX_LINHAS = 600;
+rotas.get('/:id/itens/:item/texto', tratar(async (req, res) => {
+  const item = lerMeta(req.params.id)?.itens?.find((i) => i.id === req.params.item);
+  if (!item || !fs.existsSync(item.caminho)) throw Object.assign(new Error('Arquivo não encontrado'), { status: 404 });
+  let linhas;
+  if (item.ext === '.xlsx') {
+    const { abas, grade } = await lerFicha(item.caminho);
+    const porLinha = new Map();
+    for (const c of grade) {
+      const chave = `${c.aba}|${c.linha}`;
+      if (!porLinha.has(chave)) porLinha.set(chave, { aba: abas.length > 1 ? c.aba : '', onde: String(c.linha), celulas: [] });
+      const { celulas } = porLinha.get(chave);
+      const texto = String(c.valor);
+      if (celulas[celulas.length - 1] !== texto) celulas.push(texto); // célula mesclada repete o valor
+    }
+    linhas = [...porLinha.values()];
+  } else if (item.ext === '.docx') {
+    const { value } = await mammoth.extractRawText({ path: item.caminho });
+    linhas = value.split(/\n+/).map((t) => t.trim()).filter(Boolean).map((t, i) => ({ onde: String(i + 1), celulas: [t] }));
+  } else throw Object.assign(new Error('Este arquivo não tem texto para mostrar.'), { status: 400 });
+  res.json({ linhas: linhas.slice(0, MAX_LINHAS), cortado: linhas.length > MAX_LINHAS });
 }));
 
 module.exports = rotas;

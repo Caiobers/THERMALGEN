@@ -153,7 +153,7 @@ export default function MapeadorFichaVisual({
   if (carregando) {
     return (
       <div className="mt-4 rounded-2xl border border-slate-200/80 bg-white/90 backdrop-blur-md p-8 text-center shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] animate-apple-step">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 animate-pulse shadow-inner">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-marca-50 text-marca-600 animate-pulse shadow-inner">
           <FileSpreadsheet className="h-6 w-6" />
         </div>
         <p className="mt-3 text-sm font-semibold text-slate-800">Lendo e validando células da Ficha Técnica...</p>
@@ -192,16 +192,16 @@ export default function MapeadorFichaVisual({
       )}
 
       {/* Header do Mapeador */}
-      <div className="p-5 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 via-white to-indigo-50/30 backdrop-blur-xs">
+      <div className="p-5 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 via-white to-marca-50/30 backdrop-blur-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white shadow-md shadow-indigo-100">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-marca-600 to-marca-500 text-white shadow-md shadow-marca-100">
               <Table2 className="h-5 w-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-bold text-slate-800 tracking-tight">Pré-validador da Ficha Técnica</h3>
-                <span className="rounded-full bg-indigo-50 border border-indigo-200/60 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
+                <span className="rounded-full bg-marca-50 border border-marca-200/60 px-2.5 py-0.5 text-[11px] font-semibold text-marca-700">
                   De / Para de Células
                 </span>
               </div>
@@ -243,8 +243,8 @@ export default function MapeadorFichaVisual({
             </span>
           )}
           {stats.customizados > 0 && (
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 border border-indigo-100">
-              <Sparkles className="h-3 w-3 text-indigo-500" />
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-marca-50 px-2.5 py-1 text-xs font-medium text-marca-700 border border-marca-100">
+              <Sparkles className="h-3 w-3 text-marca-500" />
               Customizados: <strong>{stats.customizados}</strong>
             </span>
           )}
@@ -285,7 +285,7 @@ export default function MapeadorFichaVisual({
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               placeholder="Buscar campo, tag ou célula..."
-              className="w-full rounded-xl border border-slate-200 bg-white pl-8 pr-7 py-1.5 text-xs text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition-all shadow-2xs"
+              className="w-full rounded-xl border border-slate-200 bg-white pl-8 pr-7 py-1.5 text-xs text-slate-700 outline-none focus:border-marca-400 focus:ring-2 focus:ring-marca-100 transition-all shadow-2xs"
             />
             {busca && (
               <button
@@ -323,7 +323,7 @@ export default function MapeadorFichaVisual({
                   <tr
                     key={c.tag}
                     className={`transition-colors duration-150 ${
-                      c.isCustom ? 'bg-indigo-50/30' : 'hover:bg-slate-50/60'
+                      c.isCustom ? 'bg-marca-50/30' : 'hover:bg-slate-50/60'
                     }`}
                   >
                     {/* 1. Campo no Relatório (Tag Word) */}
@@ -331,7 +331,7 @@ export default function MapeadorFichaVisual({
                       <div className="flex flex-col">
                         <span className="font-semibold text-slate-800 text-sm">{c.rotulo}</span>
                         <div className="flex items-center gap-1.5 mt-0.5">
-                          <code className="text-[10px] text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded font-mono font-medium border border-indigo-100/60">
+                          <code className="text-[10px] text-marca-700 bg-marca-50 px-1.5 py-0.5 rounded font-mono font-medium border border-marca-100/60">
                             {'{' + c.tag + '}'}
                           </code>
                           <span className="text-[10px] text-slate-400">• {c.categoria}</span>
@@ -389,15 +389,15 @@ export default function MapeadorFichaVisual({
                           }}
                           className={`w-16 rounded-xl border px-2.5 py-1 text-center font-mono text-xs font-bold uppercase transition-all shadow-2xs ${
                             c.isCustom
-                              ? 'border-indigo-400 bg-indigo-50 text-indigo-800 ring-2 ring-indigo-100'
-                              : 'border-slate-200 bg-slate-50/70 text-slate-800 hover:border-slate-300 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100'
+                              ? 'border-marca-400 bg-marca-50 text-marca-800 ring-2 ring-marca-100'
+                              : 'border-slate-200 bg-slate-50/70 text-slate-800 hover:border-slate-300 focus:bg-white focus:border-marca-500 focus:ring-2 focus:ring-marca-100'
                           }`}
                         />
                         {c.isCustom && (
                           <button
                             type="button"
                             onClick={() => restaurarPadrao(c.tag)}
-                            className="text-slate-400 hover:text-indigo-600 p-1 rounded-lg hover:bg-slate-100 transition-all"
+                            className="text-slate-400 hover:text-marca-600 p-1 rounded-lg hover:bg-slate-100 transition-all"
                             title={`Restaurar padrão (${c.celulaPadrao})`}
                           >
                             <RotateCcw className="h-3.5 w-3.5" />
@@ -405,7 +405,7 @@ export default function MapeadorFichaVisual({
                         )}
                       </div>
                       {c.isCustom && (
-                        <div className="text-[10px] text-indigo-600 mt-0.5 font-medium">
+                        <div className="text-[10px] text-marca-600 mt-0.5 font-medium">
                           padrão: <span className="font-mono">{c.celulaPadrao}</span>
                         </div>
                       )}
@@ -421,7 +421,7 @@ export default function MapeadorFichaVisual({
       {/* Footer com Dicas */}
       <div className="p-3.5 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
         <span className="flex items-center gap-1.5">
-          <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+          <Sparkles className="h-3.5 w-3.5 text-marca-500" />
           <span>
             Qualquer alteração feita nesta tela é <strong>automaticamente repassada</strong> para a geração do relatório Word.
           </span>

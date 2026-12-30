@@ -55,11 +55,11 @@ export default function DadosPanel({ jobId, dados, avisos, bruto, editando, onCh
       )}
 
       {editando && (
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4">
-          <p className="flex items-center gap-2 text-sm font-semibold text-indigo-800">
+        <div className="rounded-xl border border-marca-200 bg-marca-50 p-4">
+          <p className="flex items-center gap-2 text-sm font-semibold text-marca-800">
             Modo de Edição Ativo
           </p>
-          <p className="text-xs text-indigo-700 mt-1">Altere os valores incorretos diretamente nos campos abaixo antes de gerar o relatório.</p>
+          <p className="text-xs text-marca-700 mt-1">Altere os valores incorretos diretamente nos campos abaixo antes de gerar o relatório.</p>
         </div>
       )}
 
@@ -97,13 +97,13 @@ export default function DadosPanel({ jobId, dados, avisos, bruto, editando, onCh
               <tbody className="divide-y divide-slate-100">
                 {simples.map(([tag, valor]) => (
                   <tr key={tag} className={editando ? "hover:bg-slate-50" : ""}>
-                    <td className="px-4 py-3 font-mono text-xs text-indigo-600 align-middle">{`{${tag}}`}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-marca-600 align-middle">{`{${tag}}`}</td>
                     <td className="px-4 py-2 align-middle">
                       {editando ? (
                         <input
                           value={valor || ''}
                           onChange={(e) => handleSimples(tag, e.target.value)}
-                          className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 focus:outline-none"
+                          className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-marca-400 focus:ring-1 focus:ring-marca-400 focus:outline-none"
                         />
                       ) : (
                         valor === '' ? <span className="text-slate-300">— em branco —</span> : String(valor)
@@ -139,7 +139,7 @@ export default function DadosPanel({ jobId, dados, avisos, bruto, editando, onCh
                               <input
                                 value={p[chave] || ''}
                                 onChange={(e) => handlePrograma(i, chave, e.target.value)}
-                                className="w-full min-w-[100px] rounded-md border border-slate-300 px-2 py-1 text-sm focus:border-indigo-400 focus:outline-none"
+                                className="w-full min-w-[100px] rounded-md border border-slate-300 px-2 py-1 text-sm focus:border-marca-400 focus:outline-none"
                               />
                             ) : (
                               p[chave]
@@ -159,7 +159,7 @@ export default function DadosPanel({ jobId, dados, avisos, bruto, editando, onCh
               <h4 className="text-sm font-semibold text-slate-700">Estudos ({estudos.length})</h4>
               <a
                 href={`/api/jobs/${jobId}/bruto`}
-                className="flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:underline"
+                className="flex items-center gap-1.5 text-xs font-medium text-marca-600 hover:underline"
               >
                 <Download size={13} /> JSON Bruto
               </a>
@@ -187,7 +187,7 @@ export default function DadosPanel({ jobId, dados, avisos, bruto, editando, onCh
                               <input
                                 value={e[k] || ''}
                                 onChange={(ev) => handleEstudo(i, k, ev.target.value)}
-                                className="w-full min-w-[80px] rounded-md border border-slate-300 px-2 py-1 text-sm focus:border-indigo-400 focus:outline-none"
+                                className="w-full min-w-[80px] rounded-md border border-slate-300 px-2 py-1 text-sm focus:border-marca-400 focus:outline-none"
                               />
                             ) : (
                               e[k] === '' ? <span className="text-slate-300">—</span> : e[k]

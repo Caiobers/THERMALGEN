@@ -9,7 +9,7 @@ import ListaPacotes from './ListaPacotes.jsx';
 
 const Numero = ({ n, rotulo, forte }) => (
   <div>
-    <p className={`text-2xl font-semibold tabular-nums ${n && forte ? 'text-indigo-700' : n ? 'text-slate-900' : 'text-slate-400'}`}>{n}</p>
+    <p className={`text-2xl font-semibold tabular-nums ${n && forte ? 'text-marca-700' : n ? 'text-slate-900' : 'text-slate-400'}`}>{n}</p>
     <p className="text-xs text-slate-600">{rotulo}</p>
   </div>
 );
@@ -29,7 +29,7 @@ export default function EquipamentosGallery() {
         const prontos = maisRecentes(historico.filter((h) => tipoDoRegistro(h) === e.id && h.documento === 'pronto'));
         const abertos = pacotes.filter((p) => p.equipamentoId === e.id && !estaPronto(p));
         return (
-          <a key={e.id} href={`#/equipamentos/${e.id}`} className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-indigo-600">
+          <a key={e.id} href={`#/equipamentos/${e.id}`} className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-marca-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-marca-600">
             <span className={`flex size-12 items-center justify-center rounded-xl bg-gradient-to-br text-white ${e.cor}`}><Icone size={22} /></span>
             <h2 className="mt-4 font-semibold text-slate-900">{e.nome}</h2>
             <p className="mt-0.5 text-sm text-slate-600">{e.descricao}</p>
@@ -39,7 +39,7 @@ export default function EquipamentosGallery() {
             </div>
             <p className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3 text-sm text-slate-600">
               {prontos.length ? `Último em ${prontos[0].data}` : 'Nenhum pronto ainda'}
-              <span className="inline-flex items-center gap-1 font-medium text-indigo-700">Abrir <ChevronRight size={15} /></span>
+              <span className="inline-flex items-center gap-1 font-medium text-marca-700">Abrir <ChevronRight size={15} /></span>
             </p>
           </a>
         );
