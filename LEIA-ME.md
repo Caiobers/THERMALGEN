@@ -14,7 +14,7 @@ Precisa do Node.js 20+ instalado (https://nodejs.org).
 
 ## Relatório a partir de um .zip
 
-Em **Novo relatório**, envie o .zip do técnico (um por equipamento). O programa:
+Em **Início**, envie o .zip do técnico (um por equipamento). O programa:
 
 1. abre o zip e reconhece cada arquivo pelo conteúdo;
 2. mostra o que **falta** (trava o relatório final) e o que **conferir**;
@@ -24,6 +24,13 @@ Em **Novo relatório**, envie o .zip do técnico (um por equipamento). O program
 O zip precisa ter: ficha de ensaio (.xlsx), Anexo A (.docx), certificado do
 validador e, de cada estudo, o PDF com a estatística (no ValSuite, o PDF de
 gráficos com o Relatório de Estatísticas). Os arquivos .v8x e .dhe não bastam.
+
+Os relatórios em aberto ficam na lista **Em andamento**. Se o técnico mandar um
+zip mais completo, abra o relatório e use **Trocar o zip e manter o que preenchi**:
+o que mudou nos arquivos volta para conferência.
+
+O **Histórico** fica em `backend/dados/historico.json` (os Words, em
+`backend/saida`). Inclua essas pastas e `backend/uploads` no seu backup.
 
 Depois de atualizar o programa, rode `Instalar_Dependencias.bat` uma vez.
 

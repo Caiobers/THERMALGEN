@@ -3,12 +3,15 @@
 // (uploads/<id>/meta.json), para o resto do sistema funcionar igual.
 const fs = require('fs');
 const path = require('path');
+const cfg = require('../config');
 const { pastaDoJob, lerMeta, salvarMeta, processarJob } = require('../jobs');
 const { numeroDoEstudo, normalizar, indexarFicha, celulaDaFicha, valorParaTexto } = require('../mapping');
 const { lerFicha } = require('../extratores/xlsx');
 const { abrirZip } = require('./zip');
 const { classificar, compactar, ROTULOS } = require('./classificar');
 const { levantarPendencias } = require('./pendencias');
+const { valoresDosArquivos, acharConflitos, sinaisDeOutro, levarEscolhas, levarConfirmacoes, ler, limpo } = require('./troca');
+const { fixarGeradoAntigo, situacaoDoWord } = require('../gerado');
 
 const andamento = new Map(); // id -> { estado, etapa, feito, total, erro }
 
@@ -156,8 +159,32 @@ function prepararManuais(meta) {
   };
 }
 
+// Uma operação de cada vez por relatório: duas gravações juntas perderiam dados.
+const filas = new Map();
+function emFila(id, fn) {
+  const vez = (filas.get(id) || Promise.resolve()).then(fn);
+  const fim = vez.catch(() => {});
+  filas.set(id, fim);
+  fim.then(() => { if (filas.get(id) === fim) filas.delete(id); });
+  return vez;
+}
+
+const naoEncontrado = () => Object.assign(new Error('Pacote não encontrado'), { status: 404 });
+function exigirLivre(id) {
+  if (andamento.get(id)?.estado === 'processando') throw Object.assign(new Error('O zip ainda está sendo lido. Aguarde terminar.'), { status: 409 });
+}
+
+async function identificar(itens, status) {
+  Object.assign(status, { etapa: 'Identificando os arquivos', feito: 0, total: itens.length });
+  for (const item of itens) {
+    Object.assign(item, await classificar(item));
+    status.feito++;
+  }
+  tirarRepetidos(itens);
+}
+
 async function criarPacote(id, caminhoZip, zipNome) {
-  const status = { estado: 'processando', etapa: 'Abrindo o zip', feito: 0, total: 0 };
+  const status = { estado: 'processando', etapa: 'Abrindo o zip', feito: 0, total: 0, zipNome };
   andamento.set(id, status);
   try {
     const pasta = pastaDoJob(id);
@@ -166,12 +193,7 @@ async function criarPacote(id, caminhoZip, zipNome) {
     });
     fs.rmSync(caminhoZip, { force: true }); // já está aberto na pasta; não ocupar duas vezes
 
-    Object.assign(status, { etapa: 'Identificando os arquivos', feito: 0, total: itens.length });
-    for (const item of itens) {
-      Object.assign(item, await classificar(item));
-      status.feito++;
-    }
-    tirarRepetidos(itens);
+    await identificar(itens, status);
 
     const meta = {
       id, pacote: true, zipNome, criadoEm: new Date().toISOString(),
@@ -194,6 +216,60 @@ async function criarPacote(id, caminhoZip, zipNome) {
   }
 }
 
+// Troca o zip de um relatório aberto. O antigo só sai depois que o novo deu certo.
+async function trocarZip(id, caminhoZip, zipNome) {
+  const status = { estado: 'processando', troca: true, etapa: 'Abrindo o zip novo', feito: 0, total: 0, zipNome };
+  andamento.set(id, status);
+  const pasta = pastaDoJob(id);
+  const destino = path.join(pasta, `itens-${Date.now()}`);
+  let antiga = null;
+  try {
+    const { itens, recusados } = await abrirZip(caminhoZip, destino, { aoAvancar: (feito, total) => Object.assign(status, { feito, total }) });
+    await identificar(itens, status);
+    Object.assign(status, { etapa: 'Levando o que você preencheu', feito: 0, total: 0 });
+
+    await emFila(id, async () => {
+      const rAntes = await processarEPendencias(id);
+      const original = lerMeta(id);
+      const nova = {
+        ...structuredClone(original), zipNome, itens, recusados, trocadoEm: new Date().toISOString(), atualizadoEm: new Date().toISOString(), arquivado: false,
+        escolhas: levarEscolhas(original.escolhas, original.itens, itens), identidade: null,
+      };
+      escolher(nova);
+      nova.equipamentoDetectado = await detectarEquipamento(nova);
+      if (!original.equipamentoConfirmado) nova.equipamentoId = nova.equipamentoDetectado.escolhido || original.equipamentoId;
+      await lerIdentidade(nova);
+      prepararManuais(nova);
+
+      const soArquivos = (m) => { const c = structuredClone(m); c.ajustes = {}; prepararManuais(c); return c; };
+      const antes = valoresDosArquivos(soArquivos(original), rAntes);
+      antiga = original;
+      salvarMeta(id, nova);
+      const depois = valoresDosArquivos(soArquivos(nova), await processarJob(id));
+      const atual = lerMeta(id); // processarJob pode ter acertado o número do relatório
+      atual.conflitos = acharConflitos(original.ajustes, antes, depois, original.conflitos);
+      atual.outroEquipamento = sinaisDeOutro(original, antes, nova, depois);
+      salvarMeta(id, atual);
+      const rDepois = await processarEPendencias(id);
+      const hashDoAnexo = (m) => m.itens.find((i) => i.id === m.anexoA?.id)?.hash;
+      atual.confirmados = levarConfirmacoes(original.confirmados, rAntes.pendencias, rDepois.pendencias, hashDoAnexo(original) !== hashDoAnexo(atual));
+      salvarMeta(id, atual);
+      await revisarSemFila(id);
+    });
+    antiga = null;
+    status.estado = 'pronto';
+    for (const n of fs.readdirSync(pasta)) if (/^itens(-\d+)?$/.test(n) && n !== path.basename(destino)) fs.rmSync(path.join(pasta, n), { recursive: true, force: true });
+  } catch (e) {
+    console.error('[ERRO troca de zip]', e);
+    if (status.estado === 'pronto') return; // só a limpeza falhou; o relatório está certo
+    if (antiga) salvarMeta(id, antiga);
+    fs.rmSync(destino, { recursive: true, force: true });
+    Object.assign(status, { estado: 'erro', erro: `Não consegui usar o zip novo: ${e.message} O relatório continua com o zip anterior.` });
+  } finally {
+    fs.rmSync(caminhoZip, { force: true });
+  }
+}
+
 const resumoItem = (i) => ({
   id: i.id, nome: i.nome, pasta: i.pasta, tamanho: i.tamanho, tipo: i.tipo, rotulo: ROTULOS[i.tipo],
   motivo: i.motivo || null, reprovado: !!i.reprovado, repetidoDe: i.repetidoDe || null,
@@ -201,16 +277,51 @@ const resumoItem = (i) => ({
   info: i.info ? { software: i.info.software, ensaio: i.info.ensaio, numero: i.info.numero, data: i.info.data, endereco: i.info.endereco, temDados: i.info.temDados, temGrafico: i.info.temGrafico } : null,
 });
 
-async function revisar(id) {
+async function processarEPendencias(id) {
   const meta = lerMeta(id);
-  if (!meta?.pacote) throw Object.assign(new Error('Pacote não encontrado'), { status: 404 });
+  if (!meta?.pacote) throw naoEncontrado();
+  if (fixarGeradoAntigo(meta)) salvarMeta(id, meta);
   const r = await processarJob(id);
-  const pendencias = levantarPendencias({ meta, ...r, numeroDoArquivo });
+  return { ...r, meta, pendencias: levantarPendencias({ meta, ...r, numeroDoArquivo }) };
+}
+
+// Última revisão, para a lista "Em andamento" e para lembrar o que já foi resolvido.
+const arquivoRevisao = (id) => path.join(pastaDoJob(id), 'revisao.json');
+function lerRevisao(id) {
+  try { return JSON.parse(fs.readFileSync(arquivoRevisao(id), 'utf8')); } catch { return null; }
+}
+
+// Item que a pessoa resolveu digitando ou escolhendo continua na tela, para poder corrigir.
+function manterResolvidos(anterior, pendencias, meta) {
+  const agora = new Set(pendencias.map((p) => p.codigo));
+  const r = new Map();
+  for (const p of [...(anterior?.resolvidos || []), ...(anterior?.pendencias || [])]) {
+    if (agora.has(p.codigo) || r.has(p.codigo)) continue;
+    const valor = p.campo && ler(meta.ajustes, p.campo.caminho);
+    const estudos = p.corrigirEstudos || p.sugestaoEstudos;
+    const nums = p.corrigirEstudos?.numeros || Object.keys(p.sugestaoEstudos?.valores || {});
+    const feito = p.campo ? limpo(valor)
+      : estudos ? nums.some((n) => limpo(meta.ajustes?.correcoes?.estudos?.[n]?.[estudos.campo]))
+        : p.opcoes ? p.opcoes.some((o) => o.id === ler(meta.escolhas, p.escolha)) : false;
+    if (feito) r.set(p.codigo, { ...p, confirmado: false, ...(p.campo ? { campo: { ...p.campo, valor } } : {}) });
+  }
+  return [...r.values()];
+}
+
+async function revisarSemFila(id) {
+  const r = await processarEPendencias(id);
+  const { meta, pendencias } = r;
+  const resolvidos = manterResolvidos(lerRevisao(id), pendencias, meta);
   const confirmados = new Set(meta.confirmados || []);
   for (const p of pendencias) p.confirmado = p.nivel === 'conferir' && confirmados.has(p.chave);
   const bloqueiam = pendencias.filter((p) => p.nivel === 'falta').length;
   const aConferir = pendencias.filter((p) => p.nivel === 'conferir' && !p.confirmado).length;
   const { linhasTexto, ...dados } = r.dados;
+  const resumo = {
+    cliente: limpo(dados.cliente_nome), equipamento: limpo(dados.equipamento_nome), numero: limpo(dados.numero_relatorio), serie: limpo(dados.equipamento_serie),
+    estudos: dados.estudos.length, bloqueiam, aConferir, doTecnico: pendencias.filter((p) => p.nivel === 'falta' && p.tecnico).length,
+  };
+  fs.writeFileSync(arquivoRevisao(id), JSON.stringify({ resumo, resolvidos, pendencias }));
   return {
     id,
     estado: 'pronto',
@@ -223,6 +334,9 @@ async function revisar(id) {
     ajustes: meta.ajustes,
     dados,
     pendencias,
+    resolvidos,
+    gerado: situacaoDoWord(meta),
+    trocadoEm: meta.trocadoEm || null,
     bloqueiam,
     aConferir,
     podeGerar: bloqueiam === 0 && aConferir === 0,
@@ -240,9 +354,10 @@ function juntar(a, b) {
   return r;
 }
 
-async function ajustar(id, corpo = {}) {
+async function ajustarSemFila(id, corpo) {
   const meta = lerMeta(id);
-  if (!meta?.pacote) throw Object.assign(new Error('Pacote não encontrado'), { status: 404 });
+  if (!meta?.pacote) throw naoEncontrado();
+  fixarGeradoAntigo(meta);
   if (ehObjeto(corpo.manuais) || ehObjeto(corpo.correcoes)) {
     meta.ajustes = juntar(meta.ajustes, { manuais: corpo.manuais || {}, correcoes: corpo.correcoes || {} });
   }
@@ -253,16 +368,56 @@ async function ajustar(id, corpo = {}) {
   }
   if (Array.isArray(corpo.confirmar)) meta.confirmados = [...new Set([...(meta.confirmados || []), ...corpo.confirmar.map(String)])];
   if (Array.isArray(corpo.desconfirmar)) meta.confirmados = (meta.confirmados || []).filter((c) => !corpo.desconfirmar.includes(c));
+  meta.atualizadoEm = new Date().toISOString();
+  meta.arquivado = false;
   escolher(meta);
   await lerIdentidade(meta);
   prepararManuais(meta);
   salvarMeta(id, meta);
-  return revisar(id);
+  return revisarSemFila(id);
+}
+
+const revisar = (id) => emFila(id, () => revisarSemFila(id));
+const ajustar = async (id, corpo = {}) => { exigirLivre(id); return emFila(id, () => ajustarSemFila(id, corpo)); };
+
+const arquivar = (id, arquivado) => emFila(id, () => {
+  const meta = lerMeta(id);
+  if (!meta?.pacote) throw naoEncontrado();
+  fixarGeradoAntigo(meta);
+  meta.arquivado = !!arquivado;
+  salvarMeta(id, meta);
+});
+
+// Todos os relatórios por zip, do mais recente para o mais antigo.
+async function listarPacotes() {
+  const lista = [];
+  for (const id of fs.readdirSync(cfg.PASTA_UPLOADS)) {
+    if (!/^[0-9a-f-]{36}$/.test(id)) continue;
+    const lendo = andamento.get(id)?.estado === 'processando' ? andamento.get(id) : null;
+    let meta = null;
+    try { meta = lerMeta(id); } catch { continue; }
+    if (!meta) { if (lendo) lista.push({ id, zipNome: lendo.zipNome, lendo: true, atualizadoEm: new Date().toISOString() }); continue; }
+    if (!meta.pacote || meta.arquivado) continue;
+    try {
+      if (!lerRevisao(id)?.resumo && !lendo) await revisar(id); // aberto numa versão anterior
+      meta = lerMeta(id);
+      lista.push({
+        id, zipNome: meta.zipNome, lendo: !!lendo, equipamentoId: meta.equipamentoId, atualizadoEm: meta.atualizadoEm || meta.criadoEm,
+        ...lerRevisao(id)?.resumo, gerado: situacaoDoWord(meta),
+      });
+    } catch (e) {
+      lista.push({ id, zipNome: meta.zipNome, equipamentoId: meta.equipamentoId, atualizadoEm: meta.criadoEm, erro: e.message });
+    }
+  }
+  return lista.sort((a, b) => String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)));
 }
 
 function situacaoDoPacote(id) {
   const s = andamento.get(id);
-  return s && s.estado !== 'pronto' ? s : null;
+  if (!s || s.estado === 'pronto') return null;
+  // Troca que falhou: avisa uma vez e volta ao relatório, que continua inteiro.
+  if (s.estado === 'erro' && s.troca) andamento.delete(id);
+  return s;
 }
 
-module.exports = { criarPacote, revisar, ajustar, situacaoDoPacote, equipamentoPeloTexto };
+module.exports = { criarPacote, trocarZip, revisar, revisarSemFila, ajustar, arquivar, listarPacotes, emFila, exigirLivre, situacaoDoPacote, equipamentoPeloTexto };

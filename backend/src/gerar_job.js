@@ -8,6 +8,7 @@ const { gerarRelatorio } = require('./gerador');
 const { prepararParaTemplate } = require('./finalizar');
 const { rodarPython } = require('./python');
 const { darAcabamento } = require('./acabamento');
+const { impressao } = require('./gerado');
 
 const EXTRATORES = path.join(__dirname, 'extratores');
 
@@ -44,6 +45,7 @@ async function gerarJob(id, dadosDaTela, { rascunho = false } = {}) {
   meta.equipamento_nome = dados.equipamento_nome || meta.equipamento_nome;
   meta.situacao = rascunho ? 'rascunho' : dados.situacao;
   meta.rascunho = rascunho;
+  meta.gerado = { em: new Date().toISOString(), situacao: meta.situacao, rascunho, impressao: impressao(meta) };
   salvarMeta(id, meta);
 
   const avisos = [];

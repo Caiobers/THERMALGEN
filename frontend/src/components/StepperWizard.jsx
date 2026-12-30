@@ -3,13 +3,12 @@ import {
   FileSpreadsheet, FileText, FileType2, GripVertical,
   UploadCloud, X, CheckCircle2, ChevronRight, ChevronLeft,
   Loader2, Download, Pencil, Check, AlertTriangle, Braces, Table2,
-  Save, Image as ImageIcon, Sparkles, Eye
+  Image as ImageIcon, Sparkles, Eye
 } from 'lucide-react';
 import { buscarCamposManuais, buscarDados, enviarArquivos, gerarRelatorio } from '../api.js';
 import MapeadorFichaVisual from './MapeadorFichaVisual.jsx';
 import InspecaoEstudos from './InspecaoEstudos.jsx';
 import InspecaoAnexoA from './InspecaoAnexoA.jsx';
-import { ROTULO_SITUACAO, getHistorico, setHistorico } from '../store.js';
 
 // ... (Omitindo DropzoneWizard e PreviewPanel por serem longos, vou usar replace no trecho final)
 
@@ -860,7 +859,6 @@ export default function StepperWizard({ equipamento, onVoltar }) {
         if (!confirmado) throw initialErr;
       }
       setDownload(r.download);
-      setSituacao(r.situacao || '');
       if (r.previewPdf) setPreviewPdf(r.previewPdf);
       setConcluido(true);
     } catch(e) {
@@ -871,25 +869,6 @@ export default function StepperWizard({ equipamento, onVoltar }) {
   }
 
   const progresso = Math.round(((etapa + 1) / ETAPAS.length) * 100);
-
-  const [salvo, setSalvo] = useState(false);
-  const [situacao, setSituacao] = useState('');
-
-  function salvarNoHistorico() {
-    if (salvo) return;
-    const historico = getHistorico();
-    const novo = {
-      id: Date.now(),
-      cliente: resultado.dados.cliente_nome || 'Cliente não informado',
-      equipamento: resultado.dados.equipamento_nome || equipamento.nome,
-      data: new Date().toLocaleDateString('pt-BR'),
-      usuario: 'Usuário',
-      status: ROTULO_SITUACAO[situacao] || 'Rascunho',
-      downloadUrl: download
-    };
-    setHistorico([novo, ...historico]);
-    setSalvo(true);
-  }
 
   if (concluido) {
     const pdfUrl = previewPdf || (jobId ? `/api/jobs/${jobId}/preview-pdf` : '');
@@ -910,7 +889,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
                 </span>
               </div>
               <p className="text-xs text-slate-500">
-                Visualize a prévia em PDF abaixo ou utilize os botões para download e histórico.
+                Confira a prévia em PDF abaixo e baixe o Word.
               </p>
             </div>
           </div>
@@ -925,17 +904,9 @@ export default function StepperWizard({ equipamento, onVoltar }) {
               <Download size={15} /> Baixar Relatório (.docx)
             </a>
 
-            <button
-              onClick={salvarNoHistorico}
-              disabled={salvo}
-              className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition-all shrink-0 whitespace-nowrap ${
-                salvo
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-xs active:scale-95'
-              }`}
-            >
-              {salvo ? <><Check size={15} className="text-emerald-600" /> Salvo no Histórico</> : <><Save size={15} /> Salvar no Histórico</>}
-            </button>
+            <span className="inline-flex h-10 items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-xs font-semibold text-emerald-800 shrink-0 whitespace-nowrap">
+              <Check size={15} /> Salvo no Histórico
+            </span>
 
             <button
               onClick={onVoltar}
@@ -1004,6 +975,10 @@ export default function StepperWizard({ equipamento, onVoltar }) {
         </div>
         <h2 className="text-lg font-semibold text-slate-900">{equipamento.nome}</h2>
       </div>
+
+      <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <AlertTriangle size={18} className="mt-0.5 shrink-0" /> No envio por partes, o programa não trava o relatório quando falta alguma coisa. Confira tudo antes de gerar ou, se puder, envie o .zip.
+      </p>
 
       {/* Barra de progresso + etapas estilo Apple */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] transition-all">

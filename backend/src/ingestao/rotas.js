@@ -7,7 +7,8 @@ const path = require('path');
 const cfg = require('../config');
 const { pastaDoJob, lerMeta } = require('../jobs');
 const { gerarJob } = require('../gerar_job');
-const { criarPacote, revisar, ajustar, situacaoDoPacote } = require('./pacote');
+const historico = require('../historico');
+const { criarPacote, trocarZip, revisar, revisarSemFila, ajustar, arquivar, listarPacotes, emFila, exigirLivre, situacaoDoPacote } = require('./pacote');
 
 const rotas = express.Router();
 const nomeReal = (nome) => Buffer.from(nome, 'latin1').toString('utf8');
@@ -15,11 +16,12 @@ const nomeReal = (nome) => Buffer.from(nome, 'latin1').toString('utf8');
 const upload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => {
+      if (req.params.id) return cb(null, pastaDoJob(req.params.id)); // troca do zip
       req.pacoteId = crypto.randomUUID();
       const pasta = pastaDoJob(req.pacoteId);
       fs.mkdir(pasta, { recursive: true }, (e) => cb(e, pasta));
     },
-    filename: (req, file, cb) => cb(null, 'pacote.zip'),
+    filename: (req, file, cb) => cb(null, req.params.id ? `troca-${crypto.randomUUID()}.zip` : 'pacote.zip'),
   }),
   limits: { fileSize: cfg.ZIP.MAX_MB * 1024 * 1024, files: 1 },
   fileFilter: (req, file, cb) =>
@@ -37,11 +39,15 @@ const tratar = (fn) => async (req, res) => {
   }
 };
 
+const motivoDoEnvio = (err) => (err?.code === 'LIMIT_FILE_SIZE' ? `O zip passa de ${cfg.ZIP.MAX_MB} MB.` : err?.message);
+
+rotas.get('/', tratar(async (req, res) => res.json({ pacotes: await listarPacotes() })));
+
 rotas.post('/', (req, res) => {
   upload(req, res, (err) => {
     if (err || !req.file) {
       if (req.pacoteId) fs.rmSync(pastaDoJob(req.pacoteId), { recursive: true, force: true });
-      const msg = err?.code === 'LIMIT_FILE_SIZE' ? `O zip passa de ${cfg.ZIP.MAX_MB} MB.` : err?.message;
+      const msg = motivoDoEnvio(err);
       return res.status(400).json({ erro: msg || 'Nenhum arquivo .zip enviado.' });
     }
     criarPacote(req.pacoteId, req.file.path, nomeReal(req.file.originalname)); // segue em segundo plano
@@ -54,12 +60,32 @@ rotas.get('/:id', tratar(async (req, res) => {
   res.json(situacaoDoPacote(req.params.id) || (await revisar(req.params.id)));
 }));
 
+rotas.post('/:id/zip', tratar(async (req, res) => {
+  const { id } = req.params;
+  if (!lerMeta(id)?.pacote) throw Object.assign(new Error('Pacote não encontrado'), { status: 404 });
+  exigirLivre(id);
+  await new Promise((ok, falha) => upload(req, res, (err) => (err || !req.file
+    ? falha(Object.assign(new Error(motivoDoEnvio(err) || 'Nenhum arquivo .zip enviado.'), { status: 400 })) : ok())));
+  try { exigirLivre(id); } catch (e) { fs.rmSync(req.file.path, { force: true }); throw e; }
+  trocarZip(id, req.file.path, nomeReal(req.file.originalname)); // segue em segundo plano
+  res.status(202).json({ id });
+}));
+
+rotas.post('/:id/arquivar', tratar(async (req, res) => {
+  await arquivar(req.params.id, req.body?.arquivado !== false);
+  res.json({ ok: true });
+}));
+
 rotas.post('/:id/ajustes', tratar(async (req, res) => res.json(await ajustar(req.params.id, req.body))));
 
 rotas.post('/:id/gerar', tratar(async (req, res) => {
   const { id } = req.params;
-  const rascunho = req.body?.rascunho === true;
-  const r = await revisar(id);
+  exigirLivre(id);
+  res.json(await emFila(id, () => gerarPacote(id, req.body?.rascunho === true)));
+}));
+
+async function gerarPacote(id, rascunho) {
+  const r = await revisarSemFila(id);
   if (!r.equipamentoId) throw Object.assign(new Error('Escolha o tipo de equipamento antes de gerar.'), { status: 409 });
   if (!r.podeGerar && !rascunho) {
     throw Object.assign(new Error('Ainda há pendências. Resolva-as ou gere um rascunho.'), { status: 409 });
@@ -79,8 +105,10 @@ rotas.post('/:id/gerar', tratar(async (req, res) => {
       dados.insumos = [{ nome: '[PENDENTE: insumos]', fabricante: '[PENDENTE]', lote: '[PENDENTE]', validade: '[PENDENTE]' }];
     }
   }
-  res.json(await gerarJob(id, dados, { rascunho: !r.podeGerar }));
-}));
+  const g = await gerarJob(id, dados, { rascunho: !r.podeGerar });
+  historico.registrar(id, r.dados, r.equipamentoId);
+  return g;
+}
 
 // Foto ou arquivo do pacote, para consultar na revisão
 rotas.get('/:id/itens/:item', tratar(async (req, res) => {
