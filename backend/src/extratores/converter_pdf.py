@@ -1,6 +1,32 @@
 import sys
 import os
 
+def encerrar(word, nossos):
+    """Fecha o Word que abrimos, a menos que a pessoa tenha um documento nele.
+
+    Um documento aberto durante a conversão pode cair neste Word oculto. Fechar
+    com os avisos desligados perderia o que não foi salvo.
+    """
+    try:
+        abertos = [os.path.normcase(d.FullName) for d in word.Documents]
+        # Arquivos baixados abrem no modo protegido e não contam em Documents.
+        em_uso = word.ProtectedViewWindows.Count > 0 or any(n not in nossos for n in abertos)
+    except Exception:
+        em_uso = True  # sem saber, melhor deixar aberto do que perder trabalho
+    if em_uso:
+        for nome, valor in (('DisplayAlerts', -1), ('Visible', True)):  # -1 = wdAlertsAll
+            try:
+                setattr(word, nome, valor)
+            except Exception:
+                pass
+        print("Word mantido aberto: há outro documento nele")
+        return
+    try:
+        word.Quit()
+    except Exception:
+        pass
+
+
 def docx_to_pdf(docx_path, pdf_path):
     import win32com.client
     docx_abs = os.path.abspath(docx_path)
@@ -38,10 +64,7 @@ def docx_to_pdf(docx_path, pdf_path):
                 doc.Close(False)
             except Exception:
                 pass
-        try:
-            word.Quit()
-        except Exception:
-            pass
+        encerrar(word, {os.path.normcase(p) for p in (docx_abs, docx_abs + '.indice.docx', pdf_abs)})
     if copia and os.path.exists(copia) and os.path.exists(pdf_abs):
         os.replace(copia, docx_abs)
 
