@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle, AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, ClipboardCopy, Download, Eye,
-  FileArchive, Info, Loader2, Plus, RefreshCw, Trash2, X, XCircle,
+  FileArchive, Info, Loader2, Plus, RefreshCw, Trash2, UserRound, X, XCircle,
 } from 'lucide-react';
 import { ajustarPacote, buscarPacote, gerarPacote, trocarPacote, urlItemPacote } from '../api.js';
 import { EQUIPAMENTOS } from '../equipamentos.js';
@@ -151,6 +151,7 @@ function Pendencia({ p, dados, escolhas, aoAjustar }) {
           <p className="text-sm font-semibold text-slate-900">{p.resolvido ? p.titulo.replace(/^Falta: /, '') : p.titulo}</p>
           {!p.resolvido && <p className="mt-0.5 text-sm text-slate-600 break-words">{p.detalhe}</p>}
           {!p.resolvido && p.comoResolver && <p className="mt-1 text-sm text-slate-600"><strong className="font-medium text-slate-800">Como resolver:</strong> {p.comoResolver}</p>}
+          {!p.resolvido && !p.confirmado && p.validarCom && <p className="mt-1 flex items-start gap-1.5 text-sm text-slate-600"><UserRound size={15} className="mt-0.5 shrink-0 text-slate-500" /> {p.validarCom}</p>}
         </div>
         {p.resolvido && <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-emerald-800"><Check size={14} /> Preenchido</span>}
         {!p.resolvido && p.nivel === 'conferir' && p.perguntas && !p.confirmavel && (
@@ -450,8 +451,10 @@ export default function EnvioZip({ id }) {
   const testes = r.ajustes?.manuais?.testes_limpeza;
   const listar = (p) => p.codigo !== 'insumos' && p.codigo !== 'testes_limpeza' && p.escolha !== 'equipamentoId';
 
+  const tecnico = r.tecnico?.digitado || (r.tecnico?.lidos.length === 1 ? r.tecnico.lidos[0] : '');
+
   async function copiarParaTecnico() {
-    const texto = [`Olá! No zip "${r.zipNome}" faltou:`, '', ...doTecnico.map((p) => `- ${p.titulo}. ${p.detalhe}${p.comoResolver ? ` ${p.comoResolver}` : ''}`), '', 'Pode me mandar o zip completo de novo?'].join('\n');
+    const texto = [`Olá${tecnico ? `, ${tecnico.split(' ')[0]}` : ''}! No zip "${r.zipNome}" faltou:`, '', ...doTecnico.map((p) => `- ${p.titulo}. ${p.detalhe}${p.comoResolver ? ` ${p.comoResolver}` : ''}`), '', 'Pode me mandar o zip completo de novo?'].join('\n');
     try {
       await navigator.clipboard.writeText(texto);
       setCopiado(true);
@@ -514,6 +517,10 @@ export default function EnvioZip({ id }) {
             {EQUIPAMENTOS.map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}
           </select>
         </label>
+        <div className="mt-4 max-w-sm">
+          <Campo id="tecnico" rotulo="Técnico do ensaio" valor={r.tecnico?.digitado || r.tecnico?.lidos.join(' ou ') || ''} aoSalvar={(v) => ajustar({ escolhas: { tecnico: v } })} />
+          <p className="mt-1 text-xs text-slate-500">{r.tecnico?.digitado ? 'Você digitou este nome.' : r.tecnico?.lidos.length ? 'Lido no campo Operador dos PDFs.' : 'Os PDFs não trazem o nome.'} Só aparece aqui na revisão, não vai para o relatório.</p>
+        </div>
       </section>
 
       {listaFalta.length > 0 && (

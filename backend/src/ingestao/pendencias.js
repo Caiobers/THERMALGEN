@@ -34,6 +34,14 @@ const ROTULOS_DIFERENCA = {
 
 const EQUIPAMENTOS = { autoclave: 'Autoclave', termodesinfectora: 'Termodesinfectora', ultrassonica: 'Lavadora ultrassônica', camara: 'Câmara, estufa ou freezer', peroxido: 'Peróxido de hidrogênio' };
 const FALTA_NO_ANEXO = 'falta';
+
+const tecnicosDosPdfs = (pdfs) => [...new Map(pdfs.map((x) => x.ensaio?.operador).filter(Boolean).map((n) => [normalizar(n), n])).values()];
+// O nome digitado vale mais; sem nome nenhum, fica "o técnico".
+function nomesDosTecnicos(meta, doAssunto, todos) {
+  if (limpo(meta.escolhas?.tecnico)) return limpo(meta.escolhas.tecnico);
+  const achados = tecnicosDosPdfs(doAssunto).length ? tecnicosDosPdfs(doAssunto) : tecnicosDosPdfs(todos);
+  return achados.length ? achados.join(' ou ') : 'o técnico';
+}
 // "Prog 18 Liquidos 2" e "Líquidos 02" -> "liquidos 2"
 const parteDoNome = (t) => normalizar(String(t || '').replace(/_/g, ' ')).replace(/\bprog(rama)?\s*\d+\b/, '').replace(/\b0+(\d)/g, '$1').trim();
 
@@ -156,13 +164,13 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo,
   for (const d of ligacao.duvidas) {
     const qual = `${d.numero_ficha}${variasFichas ? ` da ficha ${d.ficha}` : ''}`;
     add('falta', `ligacao_${d.chave}`, 'estudos', `Qual é o PDF do estudo ${qual}?`, `A ficha diz: ${[d.programa || 'sem programa', d.tipo, d.data || 'sem data'].filter(Boolean).join(', ')}. Não consegui ter certeza só pelos arquivos. Se nenhum for o certo, falta o PDF desse estudo.`, {
-      escolha: ['ligacoes', d.chave], opcoes: d.candidatos.map((c) => ({ id: c.id, nome: c.nome, pasta: c.data ? `Ensaio de ${c.data}` : 'Sem data no PDF' })),
+      dado: `PDF do estudo ${qual}`, escolha: ['ligacoes', d.chave], opcoes: d.candidatos.map((c) => ({ id: c.id, nome: c.nome, pasta: c.data ? `Ensaio de ${c.data}` : 'Sem data no PDF' })),
     });
   }
   if (ligacao.porOrdem.length) {
     const doGrupo = (x) => ligacao.porOrdem.filter((y) => y.grupo === x.grupo).map((y) => ({ valor: y.pdf.id, rotulo: y.pdf.nome, origem: y === x ? 'é o que estou usando' : '' }));
     add('conferir', 'ligacao_na_ordem', 'estudos', 'Confira a ligação entre a ficha e os PDFs', `Data e programa batem, mas há mais de um estudo igual no dia, então segui a ordem: ${ligacao.porOrdem.map((x) => `estudo ${x.numero_ficha}${variasFichas ? ` da ficha ${x.ficha}` : ''} é o ${x.pdf.nome}`).join('; ')}.`, {
-      confirmavel: 'A ordem está certa',
+      dado: 'Ordem dos estudos no dia', confirmavel: 'A ordem está certa',
       perguntas: ligacao.porOrdem.map((x) => pergunta(['escolhas', 'ligacoes', x.chave], doGrupo(x), { digitar: false, rotulo: `Estudo ${x.numero_ficha}${variasFichas ? ` da ficha ${x.ficha}` : ''}` })),
     });
   }
@@ -170,7 +178,7 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo,
   if (semDadosNaFicha.length) {
     add('conferir', 'estudo_so_pelo_numero', 'estudos', 'Estudo sem programa e sem data na ficha', `Estudo ${lista(semDadosNaFicha.map((e) => e.numero))}. Liguei só pelo número do PDF. Qual é o resultado de cada um?`, {
       perguntas: dosEstudos(semDadosNaFicha, 'resultado', (e) => ['Aprovado', 'Reprovado'].map((v) => ({ valor: v, origem: classificarResultado(veio(e).resultado) === v.toLowerCase() ? 'está na ficha' : '' })), { digitar: false }).map((q, i) => ({ ...q, contexto: semDadosNaFicha[i].arquivo })),
-      todos: { rotulo: 'Todos como está na ficha', valores: Object.fromEntries(semDadosNaFicha.map((e) => [e.numero, veio(e).resultado]).filter(([, v]) => v)), campo: 'resultado' },
+      dado: 'Resultado dos estudos', todos: { rotulo: 'Todos como está na ficha', valores: Object.fromEntries(semDadosNaFicha.map((e) => [e.numero, veio(e).resultado]).filter(([, v]) => v)), campo: 'resultado' },
     });
   }
   if (foraDaFicha.length) {
@@ -226,7 +234,7 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo,
     if (datas.length) {
       add('conferir', 'data_divergente', 'estudos', 'Data da ficha diferente da data do PDF', datas.map((e) => `Estudo ${e.numero}: ficha ${veio(e).data || 'vazia'}, PDF ${pdfDe(e).ensaio.data}`).join('; ') + '.', {
         perguntas: dosEstudos(datas, 'data', (e) => [{ valor: veio(e).data, origem: 'Ficha' }, { valor: pdfDe(e).ensaio.data, origem: 'PDF' }], { digitar: 'data' }),
-        todos: { campo: 'data', valores: Object.fromEntries(datas.map((e) => [e.numero, pdfDe(e).ensaio.data])), rotulo: 'Usar as datas dos PDFs em todos' },
+        dado: 'Data do estudo', todos: { campo: 'data', valores: Object.fromEntries(datas.map((e) => [e.numero, pdfDe(e).ensaio.data])), rotulo: 'Usar as datas dos PDFs em todos' },
       });
     }
     // Vazio/Carga da ficha x PDF
@@ -239,6 +247,7 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo,
     });
     if (cargas.length) add('conferir', 'tipo_divergente', 'estudos', 'Vazio/Carga da ficha não bate com o PDF', `Estudo ${nums(cargas)}.`, {
       perguntas: dosEstudos(cargas, 'tipo', (e) => [{ valor: veio(e).tipo, origem: 'Ficha' }, { valor: ehVazio(veio(e)) ? 'Carga' : 'Vazio', origem: 'PDF' }]),
+      dado: 'Vazio/Carga do estudo',
     });
     // programa citado no estudo precisa existir na lista
         const orfaos = [...new Set(daFicha.filter((e) => e.programa && !naoConsta(e.programa) && !acharPrograma(e.programa, dados.programas, (x) => x.programa_nome)).map((e) => e.programa))];
@@ -247,6 +256,7 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo,
       const doPdf = Object.fromEntries(semProg.map((e) => [e.numero, pdfDe(e)?.valsuite?.secaoTexto?.replace(/_/g, ' ')]).filter(([, t]) => t));
       add('conferir', 'programa_ausente', 'estudos', 'Estudo sem programa na ficha', `Estudo ${nums(semProg)}. O resumo do relatório mostra o programa de cada estudo.`, {
         perguntas: dosEstudos(semProg, 'programa', (e) => [{ valor: doPdf[e.numero], origem: 'PDF' }]).map((q, i) => ({ ...q, contexto: semProg[i].arquivo })),
+        dado: 'Programa do estudo',
         ...(Object.keys(doPdf).length ? { todos: { campo: 'programa', valores: doPdf, rotulo: 'Usar o que está escrito nos PDFs em todos' } } : { confirmavel: 'Deixar em branco' }),
       });
     }
@@ -421,7 +431,7 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo,
       const falta = perguntas.filter((q) => q.atual === FALTA_NO_ANEXO);
       add(falta.length ? 'falta' : 'conferir', 'anexo_programa_ausente', 'arquivos', 'Programa sem posição dos sensores no Anexo A', falta.length
         ? `Falta a posição dos sensores de ${lista(falta.map((q) => q.rotulo))}.`
-        : `${[...semPosicao].map(([p2, ns]) => `${p2} (estudo ${lista(ns)})`).join('; ')}. Qual carga foi usada? A resposta fica guardada aqui e não muda o texto do relatório.`, { perguntas, ...(falta.length ? { tecnico: true, comoResolver: 'Peça ao técnico o Anexo A com essas cargas e troque o zip.' } : {}) });
+        : `${[...semPosicao].map(([p2, ns]) => `${p2} (estudo ${lista(ns)})`).join('; ')}. Qual carga foi usada? A resposta fica guardada aqui e não muda o texto do relatório.`, { dado: 'Carga e posição dos sensores', perguntas, ...(falta.length ? { tecnico: true, comoResolver: 'Peça ao técnico o Anexo A com essas cargas e troque o zip.' } : {}) });
     }
   }
   if (anexo.fotosVazias) add('conferir', 'anexo_foto_vazia', 'arquivos', 'O Anexo A tem espaço de foto sem foto', `${anexo.fotosVazias} no arquivo. Tirei do relatório. Se faltou uma foto, cole no Anexo A e envie de novo.`);
@@ -433,15 +443,15 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo,
     // O que os arquivos dizem, sem a resposta da pessoa
     const arq = (tag) => (vazio(original[tag]) ? dados[tag] : original[tag]);
     const caminhoDe = (tag) => `${CAMPOS[tag]?.origem === 'manual' ? 'manuais' : 'correcoes.campos'}.${tag}`;
+    const nomeDe = (tag) => ROTULOS_DIFERENCA[tag] || CAMPOS[tag]?.rotulo || tag;
     const conflitos = new Map(); // um item por campo, com todas as opções achadas
     const divergiu = (tag, codigo, titulo, opcoes) => {
       if (!conflitos.has(tag)) conflitos.set(tag, { codigo, titulo, opcoes: codigo.startsWith('fichas_') ? [] : [{ valor: arq(tag), origem: vazio(original[tag]) && limpo(ler(meta.ajustes, caminhoDe(tag))) ? 'O que você digitou' : 'Ficha' }] });
       conflitos.get(tag).opcoes.push(...opcoes);
     };
     for (const d of diferencas.filter((x) => x.tag)) {
-      const rot = ROTULOS_DIFERENCA[d.tag] || CAMPOS[d.tag]?.rotulo || d.tag;
       const mais = (i) => (d.mais ? { mais: Object.entries(d.mais[i]).map(([t, v]) => [['correcoes', 'campos', t], v]), detalhe: Object.values(d.mais[i]).filter(Boolean).join(', ') } : {});
-      divergiu(d.tag, `fichas_diferem_${d.tag}`, `${rot}: as duas fichas dizem coisas diferentes`, [d.usado, d.outro].map((valor, i) => ({ valor, origem: d.origens?.[i] || `Ficha ${i + 1}`, ...mais(i) })));
+      divergiu(d.tag, `fichas_diferem_${d.tag}`, `${nomeDe(d.tag)}: as duas fichas dizem coisas diferentes`, [d.usado, d.outro].map((valor, i) => ({ valor, origem: d.origens?.[i] || `Ficha ${i + 1}`, ...mais(i) })));
     }
     const raiz = `${meta.zipNome} ${meta.itens[0]?.pasta.split('/')[0] || ''}`;
     const rel = raiz.match(/L\d{2}T\d{2}L\d{4}-\d+/i)?.[0];
@@ -457,7 +467,7 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo,
     }
     const tags = achar(/\bTAG\.?\s*([A-Z0-9][A-Z0-9\-]*\d)/i).filter((x) => compacto(x) !== compacto(arq('equipamento_tag')));
     if (tags.length) divergiu('equipamento_tag', 'tag_divergente', 'TAG não bate', tags.map((valor) => ({ valor, origem: 'Nome dos arquivos' })));
-    for (const [tag, c] of conflitos) decidir(c.codigo, c.titulo, 'Escolha qual vai no relatório ou digite outro.', pergunta(caminhoDe(tag), c.opcoes));
+    for (const [tag, c] of conflitos) decidir(c.codigo, c.titulo, 'Escolha qual vai no relatório ou digite outro.', pergunta(caminhoDe(tag), c.opcoes), { dado: nomeDe(tag) });
     const amb = num(dados.ambiente_temperatura);
     if (amb !== null && (amb < 10 || amb > 35)) add('conferir', 'ambiente', 'dados', 'Temperatura ambiente fora do normal', `A ficha diz ${dados.ambiente_temperatura}.`, campo('correcoes.campos.ambiente_temperatura', 'Temperatura ambiente', { valor: dados.ambiente_temperatura }));
     const naoFecha = fichasLidas.filter((f) => f.quantidade && f.quantidade !== f.estudos);
@@ -490,8 +500,17 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo,
   const finais = meta.itens.filter((i) => i.tipo === 'relatorio_final');
   if (finais.length) add('info', 'relatorio_final', 'arquivos', 'Relatório pronto dentro do zip', `${lista(finais.map((i) => i.nome))}. Não foi usado como fonte.`);
 
+  // Com quem tirar a dúvida: quem rodou o ensaio, segundo o próprio PDF.
+  for (const x of p) {
+    const dado = x.dado || x.campo?.rotulo || (x.perguntas || x.tecnico || /^(insumos|estatistica|pdf_)/.test(x.codigo) ? x.titulo.replace(/^Falta: |\?$/g, '') : '');
+    if (!dado || /^(conclusao|conflito_|equipamento)/.test(x.codigo)) continue;
+    const nums2 = (x.perguntas || []).filter((q) => q.caminho[1] === 'estudos').map((q) => q.caminho[2]);
+    const arquivos = new Set(dados.estudos.filter((e) => nums2.includes(String(e.numero))).map((e) => e.arquivo));
+    x.validarCom = `Talvez seja necessário validar com ${nomesDosTecnicos(meta, pdfs.filter((q) => arquivos.has(q.nome)), pdfs)} sobre o dado "${dado}".`;
+  }
+
   const ordem = { falta: 0, conferir: 1, info: 2 };
   return p.sort((a, b) => ordem[a.nivel] - ordem[b.nivel]);
 }
 
-module.exports = { levantarPendencias };
+module.exports = { levantarPendencias, tecnicosDosPdfs };

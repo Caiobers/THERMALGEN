@@ -149,6 +149,26 @@ test('pendências das duas fichas', () => {
   assert.deepEqual(cod('data_divergente').perguntas.map((q) => q.opcoes.map((o) => o.valor)), [['16/11/2026', '17/11/2026'], ['27/11/2026']]);
 });
 
+test('a dúvida diz com quem validar: quem rodou o estudo, o nome digitado ou "o técnico"', () => {
+  const { interpretarTexto } = require('../src/extratores/pdf');
+  const lido = (t) => interpretarTexto(`Gerado por ValSuite Pro\n${t}\nInício da Seção:Pausa da Seção:\n`).ensaio.operador;
+  assert.equal(lido('Operador:Ana Técnica'), 'Ana Técnica');
+  assert.equal(lido('Operador:'), undefined);
+  const pdfs = PDFS();
+  const ver = (ops, tecnico) => {
+    pdfs.forEach((x, i) => { x.ensaio.operador = ops[i]; });
+    const { dados, avisos, ...leitura } = juntar([A(), B()], pdfs);
+    const meta = { zipNome: 'x.zip', itens: [], manuais: {}, estudos: [], recusados: [], equipamentoId: 'autoclave', escolhas: { ficha: 'todas', tecnico }, fichas: [{ id: 'a' }, { id: 'b' }], ajustes: {} };
+    const p = levantarPendencias({ meta, dados, avisos, ficha: A(), pdfs, leitura, numeroDoArquivo: () => null });
+    return (c) => p.find((x) => x.codigo === c).validarCom;
+  };
+  const dois = ver(['Ana', 'Ana', 'Beto', 'Beto', 'Beto']);
+  assert.equal(dois('estudo_so_pelo_numero'), 'Talvez seja necessário validar com Beto sobre o dado "Resultado dos estudos".');
+  assert.equal(dois('fichas_diferem_ambiente_umidade'), 'Talvez seja necessário validar com Ana ou Beto sobre o dado "Umidade relativa".');
+  assert.match(ver([])('fichas_diferem_ambiente_umidade'), /validar com o técnico sobre/);
+  assert.match(ver(['Ana'], 'Caio')('fichas_diferem_ambiente_umidade'), /validar com Caio sobre/);
+});
+
 test('usar juntas: escolha no zip, troca do zip e Word desatualizado', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-duas-'));
   for (const [k, n] of [['PASTA_UPLOADS', 'u'], ['PASTA_SAIDA', 's'], ['PASTA_DADOS', 'd']]) { cfg[k] = path.join(tmp, n); fs.mkdirSync(cfg[k]); }

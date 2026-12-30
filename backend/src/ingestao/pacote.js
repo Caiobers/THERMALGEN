@@ -9,7 +9,7 @@ const { numeroDoEstudo, normalizar, indexarFicha, celulaDaFicha, valorParaTexto 
 const { lerFicha } = require('../extratores/xlsx');
 const { abrirZip } = require('./zip');
 const { classificar, compactar, ROTULOS } = require('./classificar');
-const { levantarPendencias } = require('./pendencias');
+const { levantarPendencias, tecnicosDosPdfs } = require('./pendencias');
 const { valoresDosArquivos, acharConflitos, sinaisDeOutro, levarEscolhas, levarConfirmacoes, ler, limpo, TODAS } = require('./troca');
 const { fichasDe, anexosDe } = require('../arquivos');
 const { fixarGeradoAntigo, situacaoDoWord } = require('../gerado');
@@ -346,6 +346,7 @@ async function revisarSemFila(id) {
     dados,
     pendencias,
     resolvidos,
+    tecnico: { lidos: tecnicosDosPdfs(r.pdfs), digitado: limpo(meta.escolhas?.tecnico) },
     gerado: situacaoDoWord(meta),
     trocadoEm: meta.trocadoEm || null,
     bloqueiam,

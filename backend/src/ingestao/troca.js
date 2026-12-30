@@ -76,7 +76,7 @@ function levarEscolhas(escolhas = {}, itensAntes, itensDepois) {
   const hashes = (itens, tipo) => itens.filter((i) => i.tipo === tipo && !i.repetidoDe && !i.reprovado).map((i) => i.hash).sort().join();
   const r = {};
   for (const [k, v] of Object.entries(escolhas)) {
-    if (['cargas', 'programas'].includes(k)) r[k] = v;
+    if (['cargas', 'programas', 'tecnico'].includes(k)) r[k] = v;
     else if (v === TODAS) { if (hashes(itensAntes, k) === hashes(itensDepois, k)) r[k] = v; }
     else if (['estudos', 'ligacoes'].includes(k)) r[k] = Object.fromEntries(Object.entries(v || {}).map(([n, id]) => [n, novoId(id)]).filter(([, id]) => id));
     else if (novoId(v)) r[k] = novoId(v);
