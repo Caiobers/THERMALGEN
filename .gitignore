@@ -4,3 +4,4 @@ backend/saida/*
 !backend/uploads/.gitkeep
 !backend/saida/.gitkeep
 frontend/dist
+__pycache__/

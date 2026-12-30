@@ -12,15 +12,19 @@ const { camposManuais, METADATA_CAMPOS_FICHA } = require('./src/mapping');
 const { lerFicha } = require('./src/extratores/xlsx');
 const { lerPdf } = require('./src/extratores/pdf');
 const PizZip = require('pizzip');
-const { gerarRelatorio, listarTagsDoTemplate, anexarAnexoA } = require('./src/gerador');
+const { listarTagsDoTemplate } = require('./src/gerador');
+const { gerarJob } = require('./src/gerar_job');
+const { rodarPython } = require('./src/python');
 const { listarTemplates, obterCaminhoTemplate } = require('./src/templates_info');
 
 fs.mkdirSync(cfg.PASTA_UPLOADS, { recursive: true });
 fs.mkdirSync(cfg.PASTA_SAIDA, { recursive: true });
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+// Só a própria tela (neste computador) conversa com a API.
+const ORIGEM_LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+app.use(cors({ origin: (origem, cb) => cb(null, !origem || ORIGEM_LOCAL.test(origem)) }));
+app.use(express.json({ limit: '10mb' }));
 
 // ---------- Upload (multer) ----------
 const EXTENSOES = { estudos: '.pdf', ficha: '.xlsx', anexoA: '.docx' };
@@ -91,6 +95,9 @@ app.get('/api/templates/:id/download', (req, res) => {
     res.status(500).json({ erro: e.message });
   }
 });
+
+// Envio por zip único
+app.use('/api/pacotes', require('./src/ingestao/rotas'));
 
 // Tags encontradas dentro do template Word
 app.get('/api/template/tags', (req, res) => {
@@ -187,7 +194,7 @@ app.post('/api/ficha/inspecionar', uploadMem.single('ficha'), async (req, res) =
 });
 
 // Inspecionar Estudos de Temperatura (PDFs)
-app.post('/api/estudos/inspecionar', uploadMem.array('estudos', 60), async (req, res) => {
+app.post('/api/estudos/inspecionar', uploadMem.array('estudos', cfg.MAX_PDFS), async (req, res) => {
   try {
     const files = req.files || [];
     if (!files.length) {
@@ -325,7 +332,8 @@ app.post('/api/anexo/inspecionar', uploadMem.single('anexoA'), async (req, res) 
 // 2) Extrair + mapear (devolve o JSON que vai para o Word)
 app.get('/api/jobs/:id/dados', async (req, res) => {
   try {
-    res.json(await processarJob(req.params.id));
+    const { ficha, pdfs, ...resto } = await processarJob(req.params.id);
+    res.json(resto);
   } catch (e) {
     console.error('[ERRO /api/jobs/:id/dados]', e);
     res.status(500).json({ erro: e.message });
@@ -372,101 +380,10 @@ app.get('/api/jobs/:id/bruto', async (req, res) => {
 // 3) Gerar o .docx
 app.post('/api/jobs/:id/gerar', async (req, res) => {
   try {
-    const meta = lerMeta(req.params.id);
-    if (!meta) return res.status(404).json({ erro: 'Envio não encontrado' });
-
-    let dadosFinal;
-    if (req.body && req.body.dados) {
-      dadosFinal = req.body.dados;
-    } else {
-      const orig = await processarJob(req.params.id);
-      dadosFinal = orig.dados;
-    }
-    
-    const isLavadora = meta.equipamentoId === 'termodesinfectora';
-    const isCamara = meta.equipamentoId === 'camara';
-    const campos = isLavadora
-      ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'f0']
-      : isCamara
-      ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media']
-      : ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'p_min', 'p_max', 'p_media', 'f0'];
-
-    if (Array.isArray(dadosFinal.estudos)) {
-      dadosFinal.estudos.forEach((e, idx) => {
-        const n = idx + 1;
-        const temF0 = !!(e.f0 && e.f0 !== '-' && e.f0 !== '');
-        e.tem_f0 = temF0;
-        e.sem_f0 = !temF0;
-        if (temF0 && typeof e.f0 === 'string' && !e.f0.includes('minutos')) {
-          e.f0 = e.f0 + ' minutos';
-        }
-        dadosFinal[`estudo${n}_tem_f0`] = temF0;
-        dadosFinal[`estudo${n}_sem_f0`] = !temF0;
-        for (const campo of campos) {
-          if (e[campo] !== undefined) {
-            dadosFinal[`estudo${n}_${campo}`] = e[campo];
-          }
-        }
-      });
-    }
-
-    if (dadosFinal.numero_relatorio) {
-      meta.numero_relatorio = dadosFinal.numero_relatorio;
-    }
-    if (dadosFinal.equipamento_nome) {
-      meta.equipamento_nome = dadosFinal.equipamento_nome;
-    }
-    salvarMeta(req.params.id, meta);
-
-    const tpl = cfg.TEMPLATES[meta.equipamentoId] || cfg.TEMPLATES.padrao;
-    const buffer = gerarRelatorio(tpl, dadosFinal);
-    const arquivoDestino = path.join(cfg.PASTA_SAIDA, `${req.params.id}.docx`);
-    fs.writeFileSync(arquivoDestino, buffer);
-
-    // Sempre executa mesclar_anexo.py para mesclar o Anexo A (se existir)
-    // e colapsar os parágrafos vazios repetidos entre tabelas, preservando o layout fiel ao modelo
-    const anexoCaminho = (meta.anexoA && fs.existsSync(meta.anexoA.caminho)) ? meta.anexoA.caminho : 'None';
-    const { execFile } = require('child_process');
-    const scriptPy = path.join(__dirname, 'src', 'extratores', 'mesclar_anexo.py');
-
-    await new Promise((resolve) => {
-      execFile('python', [scriptPy, arquivoDestino, anexoCaminho], (error, stdout, stderr) => {
-        if (error) {
-          console.error('Falha ao pós-processar/mesclar documento:', error, stdout, stderr);
-        } else {
-          console.log('Documento pós-processado com sucesso:', stdout ? stdout.trim() : '');
-        }
-        resolve();
-      });
-    });
-
-    // Converte para PDF para pré-visualização instantânea na aplicação
-    const arquivoPdf = path.join(cfg.PASTA_SAIDA, `${req.params.id}.pdf`);
-    const scriptPdfPy = path.join(__dirname, 'src', 'extratores', 'converter_pdf.py');
-
-    try {
-      await new Promise((resolve) => {
-        execFile('python', [scriptPdfPy, arquivoDestino, arquivoPdf], (error, stdout, stderr) => {
-          if (error) {
-            console.error('Falha ao converter relatório em PDF:', error, stdout, stderr);
-          } else {
-            console.log('PDF de prévia gerado:', stdout ? stdout.trim() : '');
-          }
-          resolve();
-        });
-      });
-    } catch (e) {
-      console.warn('Erro ao gerar PDF de prévia:', e.message);
-    }
-
-    res.json({
-      ok: true,
-      download: `/api/jobs/${req.params.id}/download`,
-      previewPdf: `/api/jobs/${req.params.id}/preview-pdf`
-    });
+    res.json(await gerarJob(req.params.id, req.body?.dados));
   } catch (e) {
     console.error('[ERRO /api/jobs/:id/gerar]', e);
-    res.status(500).json({ erro: e.message });
+    res.status(e.status || 500).json({ erro: e.message });
   }
 });
 
@@ -480,14 +397,9 @@ app.get('/api/jobs/:id/preview-pdf', async (req, res) => {
       if (!fs.existsSync(arquivoDocx)) {
         return res.status(404).json({ erro: 'Relatório ainda não gerado' });
       }
-      const { execFile } = require('child_process');
-      const scriptPdfPy = path.join(__dirname, 'src', 'extratores', 'converter_pdf.py');
-      await new Promise((resolve) => {
-        execFile('python', [scriptPdfPy, arquivoDocx, arquivoPdf], (error, stdout, stderr) => {
-          if (error) console.error('Erro gerando PDF sob demanda:', error, stderr);
-          resolve();
-        });
-      });
+      await rodarPython(path.join(__dirname, 'src', 'extratores', 'converter_pdf.py'), [arquivoDocx, arquivoPdf]).catch((e) =>
+        console.error('Erro gerando PDF sob demanda:', e.message)
+      );
     }
 
     if (!fs.existsSync(arquivoPdf)) {
@@ -537,7 +449,7 @@ app.get('/api/jobs/:id/download', (req, res) => {
     // Nome do arquivo ao ser exportado: "[Referencia LTL] + [Tipo do Equipamento].docx"
     const nomeLimpoRef = String(refLTL).trim().replace(/[\\/:*?"<>|]/g, '-');
     const nomeLimpoTipo = String(tipo).trim().replace(/[\\/:*?"<>|]/g, '-');
-    const nomeArquivo = `${nomeLimpoRef} - ${nomeLimpoTipo}.docx`;
+    const nomeArquivo = `${meta.rascunho ? 'RASCUNHO - ' : ''}${nomeLimpoRef} - ${nomeLimpoTipo}.docx`;
     
     res.download(arquivo, nomeArquivo);
   } catch (e) {
@@ -551,4 +463,8 @@ if (fs.existsSync(cfg.PASTA_FRONT_BUILD)) {
   app.get(/^\/(?!api).*/, (req, res) => res.sendFile(path.join(cfg.PASTA_FRONT_BUILD, 'index.html')));
 }
 
-app.listen(cfg.PORTA, () => console.log(`ThermalGen API rodando em http://localhost:${cfg.PORTA}`));
+if (require.main === module) {
+  app.listen(cfg.PORTA, '127.0.0.1', () => console.log(`ThermalGen API rodando em http://localhost:${cfg.PORTA}`));
+}
+
+module.exports = app;

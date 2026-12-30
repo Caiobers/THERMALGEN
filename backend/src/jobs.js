@@ -151,13 +151,17 @@ async function processarJob(id) {
   const pdfs = [];
   for (const arq of meta.estudos) {
     try {
-      const r = await lerPdf(arq.caminho);
+      const r = await lerPdfGuardado(arq.caminho);
       pdfs.push({ 
         nome: arq.nome, 
         matriz: r.matriz, 
         estatisticasGlobais: r.estatisticasGlobais,
         tipoRelatorio: r.tipoRelatorio,
-        linhasTexto: r.linhasTexto
+        linhasTexto: r.linhasTexto,
+        // sem isto a câmara perde abertura de porta, queda de energia e sensores
+        valsuite: r.valsuite,
+        fases: r.fases,
+        ensaio: r.ensaio,
       });
       bruto.pdfs.push({
         arquivo: arq.nome,
@@ -176,6 +180,7 @@ async function processarJob(id) {
     manuais: meta.manuais || {},
     equipamentoId: meta.equipamentoId,
     customMapeamento: meta.mapeamento || {},
+    correcoes: meta.correcoes || {},
   });
   avisos.push(...avisosMapa);
 
@@ -194,7 +199,21 @@ async function processarJob(id) {
   // Guarda o bruto em disco
   fs.writeFileSync(path.join(pastaDoJob(id), 'bruto.json'), JSON.stringify(bruto, null, 2));
 
-  return { dados, avisos, bruto, arquivos: resumoArquivos(meta), anexoImagens };
+  return { dados, avisos, bruto, ficha, pdfs, arquivos: resumoArquivos(meta), anexoImagens };
+}
+
+// Ler 70 PDFs leva alguns segundos e a revisão recalcula a cada ajuste:
+// guarda o resultado enquanto o arquivo não mudar.
+const lidos = new Map();
+async function lerPdfGuardado(caminho) {
+  const st = fs.statSync(caminho);
+  const versao = `${st.size}:${st.mtimeMs}`;
+  const guardado = lidos.get(caminho);
+  if (guardado?.versao === versao) return structuredClone(guardado.valor);
+  const valor = await lerPdf(caminho);
+  if (lidos.size > 300) lidos.delete(lidos.keys().next().value);
+  lidos.set(caminho, { versao, valor });
+  return structuredClone(valor);
 }
 
 function resumoArquivos(meta) {

@@ -13,8 +13,20 @@ def docx_to_pdf(docx_path, pdf_path):
     word.Visible = False
     word.DisplayAlerts = 0
     doc = None
+    copia = None
     try:
         doc = word.Documents.Open(docx_abs, ReadOnly=True)
+        # Atualiza as páginas do índice e guarda numa cópia, que só troca o
+        # original depois que o Word fechou. Se falhar, o original fica como está.
+        copia = docx_abs + '.indice.docx'
+        try:
+            for i in range(1, doc.TablesOfContents.Count + 1):
+                doc.TablesOfContents(i).UpdatePageNumbers()
+            # 16 = wdFormatDocumentDefault (.docx)
+            doc.SaveAs(copia, FileFormat=16)
+        except Exception as e:
+            print(f"Índice não atualizado: {e}")
+            copia = None
         # 17 = wdFormatPDF
         doc.SaveAs(pdf_abs, FileFormat=17)
         print(f"Sucesso: {pdf_abs} ({os.path.getsize(pdf_abs)} bytes)")
@@ -28,6 +40,8 @@ def docx_to_pdf(docx_path, pdf_path):
             word.Quit()
         except Exception:
             pass
+    if copia and os.path.exists(copia) and os.path.exists(pdf_abs):
+        os.replace(copia, docx_abs)
 
 if __name__ == '__main__':
     if len(sys.argv) < 3:

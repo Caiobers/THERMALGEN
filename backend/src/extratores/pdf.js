@@ -13,19 +13,63 @@ const MATRIZ = {
 };
 // -----------------------------------------------------------------------------
 
+// "2.360,37" -> 2360.37 | "93.77" -> 93.77 | "95,138" -> 95.138
+// Quando há os dois separadores, o último é o decimal. Com um só, ele é o decimal
+// (os programas dos validadores sempre imprimem casas decimais).
+function paraNumero(txt) {
+  if (txt === null || txt === undefined) return null;
+  let t = String(txt).trim();
+  const ponto = t.lastIndexOf('.');
+  const virgula = t.lastIndexOf(',');
+  if (ponto >= 0 && virgula >= 0) {
+    t = ponto > virgula ? t.replace(/,/g, '') : t.replace(/\./g, '').replace(',', '.');
+  } else {
+    t = t.replace(',', '.');
+  }
+  const n = parseFloat(t);
+  return Number.isFinite(n) ? n : null;
+}
+
 function paraNumeros(linha) {
   // Remove horas (10:32:05) e datas (01/02/2026) para não virarem "números".
   const limpa = linha
     .replace(/\b\d{1,2}:\d{2}(:\d{2})?\b/g, ' ')
     .replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, ' ');
   const achados = limpa.match(/-?\d+(?:[.,]\d+)?/g) || [];
-  return achados.map((n) => parseFloat(n.replace(',', '.'))).filter((n) => Number.isFinite(n));
+  return achados.map(paraNumero).filter((n) => Number.isFinite(n));
+}
+
+// "Test Data Report" do XValHP: o cabeçalho diz quais colunas são sensores
+// (#101, #102...) e quais são letalidade acumulada (F101...). Os canais 21 e 22
+// de cada módulo são de corrente (transdutor), não de temperatura.
+function extrairMatrizXVal(linhasTexto) {
+  const cab = linhasTexto.find((l) => /^Date & Time\s+Action\s+#\d+/i.test(l));
+  if (!cab || !linhasTexto.some((l) => /Test Data Report/i.test(l))) return null;
+  const colunas = cab.match(/#\d+|\bF\d+/g) || [];
+  const temperatura = colunas
+    .map((c, i) => ({ c, i }))
+    .filter(({ c }) => c.startsWith('#') && ![21, 22].includes(Number(c.slice(1)) % 100))
+    .map(({ i }) => i);
+  const linhas = [];
+  for (const l of linhasTexto) {
+    const m = l.match(/^(?:ON\s+|OFF\s+)?\d{2}\/\d{2}\/\d{2,4}\s+\d{2}:\d{2}:\d{2}\s+(.+)$/);
+    if (!m) continue;
+    const nums = m[1].trim().split(/\s+/).map(paraNumero);
+    if (nums.length < colunas.length) continue;
+    const sensores = temperatura.map((i) => nums[i]).filter((n) => n !== null);
+    if (!sensores.length) continue;
+    linhas.push({ sensores, pressao: null, mediaTemp: sensores.reduce((a, b) => a + b, 0) / sensores.length });
+  }
+  return linhas;
 }
 
 function extrairMatriz(linhasTexto) {
   const { nSensores, colunasAntes, colunasDepois, colunaPressaoDepois } = MATRIZ;
   const minimo = colunasAntes + nSensores + colunasDepois;
   const linhas = [];
+
+  const xval = extrairMatrizXVal(linhasTexto);
+  if (xval) return xval;
 
   for (const texto of linhasTexto) {
     const nums = paraNumeros(texto);
@@ -51,12 +95,12 @@ function extrairEstatisticasRegex(textoTotal, tipo) {
   const matchAuto = textoLimpo.match(regexAuto);
   if (matchAuto) {
     const bloco = matchAuto[1];
-    const mMin = bloco.match(/m[íi]n[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i);
-    const mMax = bloco.match(/m[áa]x[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i);
-    const mMedia = bloco.match(/m[ée]dia[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i);
-    if (mMin) result.min = parseFloat(mMin[1].replace(',', '.'));
-    if (mMax) result.max = parseFloat(mMax[1].replace(',', '.'));
-    if (mMedia) result.media = parseFloat(mMedia[1].replace(',', '.'));
+    const mMin = bloco.match(/m[íi]n[^0-9-]*?(-?\d+(?:[.,]\d+)*)/i);
+    const mMax = bloco.match(/m[áa]x[^0-9-]*?(-?\d+(?:[.,]\d+)*)/i);
+    const mMedia = bloco.match(/m[ée]dia[^0-9-]*?(-?\d+(?:[.,]\d+)*)/i);
+    if (mMin) result.min = paraNumero(mMin[1]);
+    if (mMax) result.max = paraNumero(mMax[1]);
+    if (mMedia) result.media = paraNumero(mMedia[1]);
     if (result.media !== null) return result;
   }
 
@@ -66,12 +110,12 @@ function extrairEstatisticasRegex(textoTotal, tipo) {
   const matchLav = textoLimpo.match(regexLav);
   if (matchLav) {
     const bloco = matchLav[1];
-    const mMin = bloco.match(/Min\(min\).*?:\s*(-?\d+(?:[.,]\d+)?)/i);
-    const mMax = bloco.match(/Max\(max\).*?:\s*(-?\d+(?:[.,]\d+)?)/i);
-    const mMedia = bloco.match(/Overall Mean\s*:\s*(-?\d+(?:[.,]\d+)?)/i);
-    if (mMin) result.min = parseFloat(mMin[1].replace(',', '.'));
-    if (mMax) result.max = parseFloat(mMax[1].replace(',', '.'));
-    if (mMedia) result.media = parseFloat(mMedia[1].replace(',', '.'));
+    const mMin = bloco.match(/Min\(min\).*?:\s*(-?\d+(?:[.,]\d+)*)/i);
+    const mMax = bloco.match(/Max\(max\).*?:\s*(-?\d+(?:[.,]\d+)*)/i);
+    const mMedia = bloco.match(/Overall Mean\s*:\s*(-?\d+(?:[.,]\d+)*)/i);
+    if (mMin) result.min = paraNumero(mMin[1]);
+    if (mMax) result.max = paraNumero(mMax[1]);
+    if (mMedia) result.media = paraNumero(mMedia[1]);
     if (result.media !== null) return result;
   }
 
@@ -89,8 +133,8 @@ function extrairEstatisticasRegex(textoTotal, tipo) {
         str
           .trim()
           .split(/\s+/)
-          .map((n) => parseFloat(n.replace(',', '.')))
-          .filter((n) => !isNaN(n));
+          .map(paraNumero)
+          .filter((n) => n !== null);
       const mins = parseNums(mMinRow[1]);
       const maxs = parseNums(mMaxRow[1]);
       const avgs = parseNums(mAvgRow[1]);
@@ -112,9 +156,9 @@ function extrairLetalidadeMinima(textoTotal) {
   const textoLimpo = textoTotal.replace(/\r?\n/g, ' ');
 
   // Formato Autoclave: "Letalidade - mín. Série Letalidade:38,26"
-  const mAuto = textoLimpo.match(/Letalidade\s*-\s*m[íi]n\.?\s*S[ée]rie\s*Letalidade\s*:\s*(-?\d+(?:[.,]\d+)?)/i);
+  const mAuto = textoLimpo.match(/Letalidade\s*-\s*m[íi]n\.?\s*S[ée]rie\s*Letalidade\s*:\s*(-?\d+(?:[.,]\d+)*)/i);
   if (mAuto) {
-    return parseFloat(mAuto[1].replace(',', '.'));
+    return paraNumero(mAuto[1]);
   }
 
   // Formato Lavadora / XValHP:
@@ -125,8 +169,8 @@ function extrairLetalidadeMinima(textoTotal) {
 
   const matchFAcc = blocoAlvo.match(/F\s*Acc\.?\s+([\d,\.\s]+)/i);
   if (matchFAcc) {
-    const numbers = matchFAcc[1].trim().split(/\s+/).map((n) => parseFloat(n.replace(',', '.')));
-    const validNumbers = numbers.filter((n) => !isNaN(n));
+    const numbers = matchFAcc[1].trim().split(/\s+/).map(paraNumero);
+    const validNumbers = numbers.filter((n) => n !== null);
     if (validNumbers.length > 0) {
       return Math.min(...validNumbers);
     }
@@ -135,8 +179,8 @@ function extrairLetalidadeMinima(textoTotal) {
   // Fallback: se não achou no bloco específico, tenta qualquer "F Acc." no texto
   const fallbackFAcc = textoLimpo.match(/F\s*Acc\.?\s+([\d,\.\s]+)/i);
   if (fallbackFAcc) {
-    const numbers = fallbackFAcc[1].trim().split(/\s+/).map((n) => parseFloat(n.replace(',', '.')));
-    const validNumbers = numbers.filter((n) => !isNaN(n));
+    const numbers = fallbackFAcc[1].trim().split(/\s+/).map(paraNumero);
+    const validNumbers = numbers.filter((n) => n !== null);
     if (validNumbers.length > 0) {
       return Math.min(...validNumbers);
     }
@@ -145,12 +189,97 @@ function extrairLetalidadeMinima(textoTotal) {
   return null;
 }
 
+// Letalidade SEMPRE em minutos (decisão da equipe para o relatório).
+// O XValHP já imprime em minutos. O ValSuite imprime o A0 em SEGUNDOS (a
+// referência dele é "Letalidade mín.: 600,00" = 10 min) e o F0 em minutos.
+function interpretarLetalidade(textoTotal) {
+  const valorOriginal = extrairLetalidadeMinima(textoTotal);
+  if (valorOriginal === null) return null;
+  const t = textoTotal.replace(/\r?\n/g, ' ');
+  const ehValSuite = /ValSuite/i.test(t);
+  const mRef = t.match(/Temperatura de Refer[êe]ncia \(°C\):\s*([\d.,]+)/i) || t.match(/Tb Temp\.?\s*=\s*\+?([\d.,]+)/i);
+  const referencia = mRef ? paraNumero(mRef[1]) : null;
+  const mMin =
+    t.match(/Temperatura m[íi]n\.? de letalidade \(°C\):\s*([\d.,]+)/i) ||
+    t.match(/Min\. Temp\. To Calc\. P Value\s*=\s*\+?([\d.,]+)/i);
+  const tipo =
+    /Relat[óo]rio de A\s*0|Letalidade\s*A\s*0/i.test(t) || (referencia !== null && referencia <= 100) ? 'A0' : 'F0';
+  const emSegundos = ehValSuite && tipo === 'A0';
+  const res = {
+    tipo,
+    valorOriginal,
+    unidadeOriginal: emSegundos ? 'segundos' : 'minutos',
+    minutos: emSegundos ? valorOriginal / 60 : valorOriginal,
+    temperaturaMinima: mMin ? paraNumero(mMin[1]) : null,
+    temperaturaReferencia: referencia,
+    aviso: null,
+  };
+
+  // Trava: o A0 do ciclo inteiro não pode ser menor que o da própria retenção.
+  // Se for, o valor provavelmente não está na unidade que assumimos.
+  if (emSegundos) {
+    const mDur = t.match(/Tempo de In[íi]cio:[^]*?Dura[çc][ãa]o:\s*(\d+):(\d{2}):(\d{2})\s*Min\. Temperatura de reten[çc][ãa]o:\s*([\d.,]+)/i);
+    if (mDur) {
+      const seg = Number(mDur[1]) * 3600 + Number(mDur[2]) * 60 + Number(mDur[3]);
+      const piso = seg * Math.pow(10, (paraNumero(mDur[4]) - 80) / 10);
+      if (valorOriginal < piso * 0.95) {
+        res.aviso = `A0 de ${valorOriginal} é menor que o mínimo esperado para a retenção (${Math.round(piso)} s). Confira se o ValSuite exportou em segundos.`;
+      }
+    }
+  }
+  return res;
+}
+
 function extrairEstatisticasGlobais(textoTotal) {
+  const letalidade = interpretarLetalidade(textoTotal);
   return {
     temperatura: extrairEstatisticasRegex(textoTotal, 'Temperatura'),
     pressao: extrairEstatisticasRegex(textoTotal, 'Press[ãa]o'),
-    letalidade: extrairLetalidadeMinima(textoTotal)
+    letalidade: letalidade ? letalidade.minutos : null,
+    letalidadeDetalhe: letalidade,
   };
+}
+
+// As seções "Temperatura_Lavagem 1", "Temperatura_Lavagem 2" e "Temperatura" do
+// ValSuite são FASES do mesmo ciclo. A que se chama só "Temperatura" é a da fase
+// crítica (desinfecção/esterilização); as outras têm o nome da fase depois do "_".
+function montarFases(subSecoes) {
+  const fases = subSecoes
+    .filter((s) => /^temperatura/i.test(s.nome))
+    .map((s) => ({
+      nome: s.nome.replace(/^temperatura/i, '').replace(/^[\s_\-–:]+/, '').trim(),
+      min: s.min,
+      max: s.max,
+      media: s.media,
+      principal: false,
+    }));
+  if (!fases.length) return [];
+  const semNome = fases.filter((f) => !f.nome);
+  const principal =
+    semNome.length === 1
+      ? semNome[0]
+      : fases.find((f) => /desinfec|esteriliz|exposi/i.test(f.nome)) ||
+        fases.reduce((a, b) => (b.media > a.media ? b : a));
+  principal.principal = true;
+  principal.inferida = semNome.length !== 1 && fases.length > 1;
+  return fases;
+}
+
+// Nome interno do ensaio e data em que ele rodou, escritos pelo próprio programa.
+function identificarEnsaio(texto) {
+  const xNome = texto.match(/Test \(Template\):\s*([^\n\r]+)/i);
+  const xData = texto.match(/Performed\s*:\s*(\d{2})\/(\d{2})\/(\d{2,4})/i);
+  if (xNome) {
+    return {
+      nome: xNome[1].trim(),
+      data: xData ? `${xData[1]}/${xData[2]}/${xData[3].length === 2 ? '20' + xData[3] : xData[3]}` : null,
+      produto: null,
+    };
+  }
+  const v = texto.match(/(\d{2}\/\d{2}\/\d{4}) \d{2}:\d{2}:\d{2}\s+\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}\s*\n([^\n]+)\n\s*Recipiente/i);
+  const mProd = texto.match(/Produto:\s*\n([^\n]*)\n([^\n]*)\n\s*Texto da Se/i);
+  if (v) return { nome: v[2].trim(), data: v[1], produto: mProd ? `${mProd[1].trim()} | ${mProd[2].trim()}` : null };
+  return { nome: null, data: null, produto: null };
 }
 
 function render_page(pageData) {
@@ -203,37 +332,36 @@ function parseValSuite(texto) {
   while ((match = regexSub.exec(texto)) !== null) {
     const nomeSub = match[1].trim();
     const corpoSub = match[2];
-    const mGlobal = corpoSub.match(/An[áa]lise global dos dados[\s\S]*?m[íi]n[^0-9-]*?(-?\d+(?:[.,]\d+)?)[\s\S]*?m[áa]x[^0-9-]*?(-?\d+(?:[.,]\d+)?)[\s\S]*?m[ée]dia[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i);
+    const mGlobal = corpoSub.match(/An[áa]lise global dos dados[\s\S]*?m[íi]n[^0-9-]*?(-?\d+(?:[.,]\d+)*)[\s\S]*?m[áa]x[^0-9-]*?(-?\d+(?:[.,]\d+)*)[\s\S]*?m[ée]dia[^0-9-]*?(-?\d+(?:[.,]\d+)*)/i);
     if (mGlobal) {
       subSecoes.push({
         nome: nomeSub,
-        min: parseFloat(mGlobal[1].replace(',', '.')),
-        max: parseFloat(mGlobal[2].replace(',', '.')),
-        media: parseFloat(mGlobal[3].replace(',', '.'))
+        min: paraNumero(mGlobal[1]),
+        max: paraNumero(mGlobal[2]),
+        media: paraNumero(mGlobal[3])
       });
     }
   }
 
   // 4. Global geral
   let globalGeral = { min: null, max: null, media: null };
-  const mGlobalGeral = texto.match(/An[áa]lise global dos dados[\s\S]*?m[íi]n[^0-9-]*?(-?\d+(?:[.,]\d+)?)[\s\S]*?m[áa]x[^0-9-]*?(-?\d+(?:[.,]\d+)?)[\s\S]*?m[ée]dia[^0-9-]*?(-?\d+(?:[.,]\d+)?)/i);
+  const mGlobalGeral = texto.match(/An[áa]lise global dos dados[\s\S]*?m[íi]n[^0-9-]*?(-?\d+(?:[.,]\d+)*)[\s\S]*?m[áa]x[^0-9-]*?(-?\d+(?:[.,]\d+)*)[\s\S]*?m[ée]dia[^0-9-]*?(-?\d+(?:[.,]\d+)*)/i);
   if (mGlobalGeral) {
     globalGeral = {
-      min: parseFloat(mGlobalGeral[1].replace(',', '.')),
-      max: parseFloat(mGlobalGeral[2].replace(',', '.')),
-      media: parseFloat(mGlobalGeral[3].replace(',', '.'))
+      min: paraNumero(mGlobalGeral[1]),
+      max: paraNumero(mGlobalGeral[2]),
+      media: paraNumero(mGlobalGeral[3])
     };
   }
 
   // 5. Sensores
   const sensores = [];
-  const regexSens = /TA\s*-\s*(\d+)\s*-\s*CH\s*\d+/g;
-  let mSens;
-  while ((mSens = regexSens.exec(texto)) !== null) {
-    if (!sensores.includes(mSens[1])) {
-      sensores.push(mSens[1]);
-    }
+  const canais = new Map(); // sensor -> canal
+  for (const m of texto.matchAll(/TA\s*-\s*(\d+)\s*-\s*CH\s*(X?\d+)/g)) {
+    if (!canais.has(m[1])) canais.set(m[1], m[2]);
   }
+  const ordem = (c) => (c.startsWith('X') ? 1000 + Number(c.slice(1)) : Number(c));
+  sensores.push(...[...canais.keys()].sort((a, b) => ordem(canais.get(a)) - ordem(canais.get(b))));
 
   return {
     isValSuite: true,
@@ -241,7 +369,8 @@ function parseValSuite(texto) {
     marcadores,
     subSecoes,
     globalGeral,
-    sensores
+    sensores,
+    canais: Object.fromEntries(canais)
   };
 }
 
@@ -259,7 +388,12 @@ async function lerPdf(caminho) {
   let estatisticasGlobais = extrairEstatisticasGlobais(r.text);
   
   const valsuite = parseValSuite(r.text);
-  if (valsuite && valsuite.globalGeral && valsuite.globalGeral.media !== null) {
+  const fases = valsuite ? montarFases(valsuite.subSecoes) : [];
+  const principal = fases.find((f) => f.principal);
+  if (principal) {
+    // Vai para o relatório a fase crítica, não a primeira que aparece (Lavagem 1).
+    estatisticasGlobais.temperatura = { min: principal.min, max: principal.max, media: principal.media };
+  } else if (valsuite && valsuite.globalGeral && valsuite.globalGeral.media !== null) {
     estatisticasGlobais.temperatura = valsuite.globalGeral;
   }
 
@@ -274,9 +408,11 @@ async function lerPdf(caminho) {
     linhasTexto, 
     matriz, 
     estatisticasGlobais,
+    fases,
+    ensaio: identificarEnsaio(r.text),
     valsuite,
     tipoRelatorio: isTrendReport ? 'trend' : 'statistics'
   };
 }
 
-module.exports = { lerPdf, MATRIZ, extrairEstatisticasGlobais, parseValSuite };
+module.exports = { lerPdf, MATRIZ, extrairEstatisticasGlobais, parseValSuite, montarFases, interpretarLetalidade, paraNumero, extrairMatriz };

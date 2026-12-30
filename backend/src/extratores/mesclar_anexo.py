@@ -149,6 +149,56 @@ def formatar_tabela_resumo_estudos(body):
                             szCs = etree.SubElement(rPr, f'{{{W_NS}}}szCs')
                         szCs.attrib[f'{{{W_NS}}}val'] = '20'
 
+def importar_numeracao(rel_files, rel_rels_root, anexo_path, elementos):
+    """
+    Listas do Anexo A apontam para numeração do próprio arquivo. Copia essas
+    definições com ids novos, senão os marcadores viram os do relatório.
+    """
+    usados = [n for e in elementos for n in e.iter(f'{{{W_NS}}}numId')]
+    with zipfile.ZipFile(anexo_path) as z:
+        if not usados or 'word/numbering.xml' not in z.namelist() or 'word/numbering.xml' not in rel_files:
+            return
+        origem = etree.fromstring(z.read('word/numbering.xml'))
+    destino = etree.fromstring(rel_files['word/numbering.xml'])
+    val, aid, nid = (f'{{{W_NS}}}{x}' for x in ('val', 'abstractNumId', 'numId'))
+    prox_abs = max([int(a.get(aid)) for a in destino.findall(f'{{{W_NS}}}abstractNum')] + [0]) + 1
+    prox_num = max([int(a.get(nid)) for a in destino.findall(f'{{{W_NS}}}num')] + [0]) + 1
+    abstratos = {a.get(aid): a for a in origem.findall(f'{{{W_NS}}}abstractNum')}
+    nums = {n.get(nid): n for n in origem.findall(f'{{{W_NS}}}num')}
+    novos = {}
+    for ref in usados:
+        antigo = ref.get(val)
+        if antigo == '0' or antigo not in nums:
+            continue
+        if antigo not in novos:
+            num = nums[antigo]
+            abstrato = abstratos.get(num.find(aid).get(val))
+            if abstrato is None:
+                continue
+            for x in abstrato.findall(f'{{{W_NS}}}nsid'):
+                abstrato.remove(x)
+            abstrato.set(aid, str(prox_abs))
+            primeiro_num = destino.find(f'{{{W_NS}}}num')
+            copia = etree.fromstring(etree.tostring(abstrato))
+            if primeiro_num is not None:
+                primeiro_num.addprevious(copia)
+            else:
+                destino.append(copia)
+            novo = etree.Element(f'{{{W_NS}}}num', attrib={nid: str(prox_num)})
+            limpeza = destino.find(f'{{{W_NS}}}numIdMacAtCleanup')
+            if limpeza is not None:
+                limpeza.addprevious(novo)
+            else:
+                destino.append(novo)
+            etree.SubElement(novo, aid, attrib={val: str(prox_abs)})
+            novos[antigo] = str(prox_num)
+            # outra lista pode usar o mesmo desenho: volta o id para achar de novo
+            abstrato.set(aid, num.find(aid).get(val))
+            prox_abs += 1
+            prox_num += 1
+        ref.set(val, novos[antigo])
+    rel_files['word/numbering.xml'] = etree.tostring(destino, xml_declaration=True, encoding='UTF-8', standalone=True)
+
 def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
     if output_path is None:
         output_path = relatorio_path
@@ -221,6 +271,7 @@ def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
             raw_elements.pop()
 
         elements_to_copy = raw_elements
+        importar_numeracao(rel_files, rel_rels_root, anexo_path, elements_to_copy)
         print(f'Total de elementos copiados do Anexo A: {len(elements_to_copy)}')
 
         # Mapeia e importa relacionamentos e imagens

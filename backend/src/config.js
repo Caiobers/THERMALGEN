@@ -20,7 +20,15 @@ module.exports = {
   },
   TEMPLATE: path.join(RAIZ, 'templates', 'modelo_autoclave.docx'),
 
+  // Pacote único (.zip) por equipamento
+  ZIP: {
+    MAX_MB: 1024, // tamanho do .zip
+    MAX_MB_ABERTO: 3072, // soma de tudo depois de aberto
+    MAX_ARQUIVOS: 5000,
+    MAX_MB_POR_ARQUIVO: 500,
+  },
+
   // Limites de upload
-  MAX_PDFS: 60,
+  MAX_PDFS: 200,
   MAX_MB_POR_ARQUIVO: 50,
 };

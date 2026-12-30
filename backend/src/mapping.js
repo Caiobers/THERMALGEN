@@ -47,9 +47,10 @@ const CAMPOS = {
   elaborador_departamento:     { origem: 'fixo', valor: 'Relatório' },
   elaborador_responsabilidade: { origem: 'fixo', valor: 'Elaboração' },
 
-  revisor_ltl_nome:             { origem: 'fixo', valor: 'Thiago Gomes' },
-  revisor_ltl_depto:            { origem: 'fixo', valor: 'Qualidade' },
-  revisor_ltl_resp:             { origem: 'fixo', valor: 'Revisão' },
+  // O revisor muda de um relatório para outro: a pessoa pode trocar na tela.
+  revisor_ltl_nome:             { origem: 'manual', rotulo: 'Revisor LTL - Nome', padrao: 'Thiago Gomes' },
+  revisor_ltl_depto:            { origem: 'manual', rotulo: 'Revisor LTL - Departamento', padrao: 'Qualidade' },
+  revisor_ltl_resp:             { origem: 'manual', rotulo: 'Revisor LTL - Responsabilidade', padrao: 'Revisão' },
 
   // ---- 5.1 Condições ambientais ------------------------------------------------
   ambiente_temperatura: { origem: 'xlsx', celula: 'C24', rotuloEsperado: 'Temperatura ambiente (°C)', sufixo: ' °C' },
@@ -76,7 +77,10 @@ const CAMPOS = {
   calibracao_sensores:  { origem: 'manual', rotulo: 'Cert. Sensores' },
   calibracao_transdutor:{ origem: 'manual', rotulo: 'Cert. Transdutor' },
 
-  sistema_validador:        { origem: 'manual', rotulo: 'Sistema Validador', padrao: 'Ellab / E-Val Pro' },
+  sistema_validador:        { origem: 'manual', rotulo: 'Sistema Validador' },
+  transdutor_pressao:       { origem: 'manual', rotulo: 'Transdutor de Pressão' },
+  f0_minimo_requerido:      { origem: 'manual', rotulo: 'F0 Mínimo Requerido (minutos)' },
+  a0_temperatura_minima:    { origem: 'manual', rotulo: 'A0 - contar a partir de (°C)' },
   certificado_validador:    { origem: 'manual', rotulo: 'Certificado Validador' },
   sensores_utilizados:      { origem: 'manual', rotulo: 'Sensores Utilizados' },
   criterios_aceitacao_texto:{ origem: 'manual', rotulo: 'Critérios de Aceitação' },
@@ -109,13 +113,13 @@ const CAMPOS = {
   detergente_multi_validade:   { origem: 'manual', rotulo: 'Det. Multi - Validade' },
 
   // ---- Campos Manuais (Lavadora Ultrassônica) ----------------------------------
-  material_lavado:       { origem: 'manual', rotulo: 'Material Lavado', padrao: 'Mista' },
-  soil_test_fabricante:  { origem: 'manual', rotulo: 'Soil Test - Fabricante', padrao: 'Steris' },
-  soil_test_lote:        { origem: 'manual', rotulo: 'Soil Test - Lote', padrao: '13183528' },
-  soil_test_validade:    { origem: 'manual', rotulo: 'Soil Test - Validade', padrao: '01/04/2027' },
-  sono_check_fabricante: { origem: 'manual', rotulo: 'Sono Check - Fabricante', padrao: 'Matachana' },
-  sono_check_lote:       { origem: 'manual', rotulo: 'Sono Check - Lote', padrao: '30825' },
-  sono_check_validade:   { origem: 'manual', rotulo: 'Sono Check - Validade', padrao: '31/01/2027' },
+  material_lavado:       { origem: 'manual', rotulo: 'Material Lavado' },
+  soil_test_fabricante:  { origem: 'manual', rotulo: 'Soil Test - Fabricante' },
+  soil_test_lote:        { origem: 'manual', rotulo: 'Soil Test - Lote' },
+  soil_test_validade:    { origem: 'manual', rotulo: 'Soil Test - Validade' },
+  sono_check_fabricante: { origem: 'manual', rotulo: 'Sono Check - Fabricante' },
+  sono_check_lote:       { origem: 'manual', rotulo: 'Sono Check - Lote' },
+  sono_check_validade:   { origem: 'manual', rotulo: 'Sono Check - Validade' },
 };
 
 // =============================================================================
@@ -130,7 +134,7 @@ const TABELAS = {
     cabecalho: 'Nome do programa',
     colunas: { nome: 'A', temperatura: 'C', tempo_exposicao: 'D', tempo_secagem: 'E' },
     // Texto colado depois do valor. Ex.: tempo_exposicao: ' min'
-    sufixos: { tempo_exposicao: ' min', tempo_secagem: ' min' },
+    sufixos: {},
   },
   // Resultado dos estudos -> alimenta 5.5 Resumo e as tabelas por estudo
   estudos: {
@@ -159,6 +163,7 @@ const ESTUDOS = {
 //  A PARTIR DAQUI É O MOTOR. Você não precisa mexer (por enquanto).
 // =============================================================================
 const { estatisticasExposicao } = require('./estatisticas');
+const { prepararParaTemplate } = require('./finalizar');
 
 const hojeBR = () => new Date().toLocaleDateString('pt-BR');
 
@@ -226,13 +231,18 @@ function valorParaTexto(v) {
 const dataBR = (ts) => new Date(ts).toLocaleDateString('pt-BR', { timeZone: 'UTC' });
 
 // ---- Acesso à ficha ---------------------------------------------------------
-function indexarFicha(ficha) {
+// "[preencher]" é o texto do formulário em branco, não um dado.
+const ehPreencher = (v) => /^\[?\s*preencher(\s+aqui)?\s*\]?$/i.test(String(v ?? '').trim());
+
+function indexarFicha(fichaOriginal) {
+  const ficha = { ...fichaOriginal, grade: fichaOriginal.grade.filter((c) => !ehPreencher(c.valor)) };
   const porEndereco = new Map();
   for (const c of ficha.grade) porEndereco.set(`${c.aba}!${c.endereco}`, c);
   return { ...ficha, porEndereco };
 }
 
 function celulaDaFicha(ficha, ref) {
+  if (!ficha) return null;
   let aba = ficha.abas[0];
   let endereco = ref;
   if (ref.includes('!')) [aba, endereco] = ref.split('!');
@@ -377,6 +387,7 @@ function extrairDadosFichaCodigos(ficha) {
     // Validador / Instrumentos
     calibracao_validador: get('IN-003') ? `${get('IN-001')} ${get('IN-002')} - N.S: ${get('IN-003')}`.trim() : '',
     calibracao_transdutor: get('IN-004'),
+    sistema_validador: [get('IN-001'), get('IN-002')].filter(Boolean).join(' / '),
 
     // Comentários
     comentarios: get('CM-001'),
@@ -392,16 +403,6 @@ function extrairDadosFichaCodigos(ficha) {
     let temp = get(`PR-${pad}-02`);
     let tempoExp = get(`PR-${pad}-03`);
     let tempoSec = get(`PR-${pad}-04`);
-
-    if (/^\s*00:(\d{2}):00\s*$/.test(tempoExp)) {
-      const min = parseInt(tempoExp.match(/^\s*00:(\d{2}):00\s*$/)[1], 10);
-      tempoExp = `${min} minutos`;
-    }
-
-    if (/^\s*00:(\d{2}):00\s*$/.test(tempoSec)) {
-      const min = parseInt(tempoSec.match(/^\s*00:(\d{2}):00\s*$/)[1], 10);
-      tempoSec = `${min} minutos`;
-    }
 
     programas.push({
       nome,
@@ -431,7 +432,7 @@ function extrairDadosFichaCodigos(ficha) {
       if (!celTipo || String(celTipo).includes('[preencher]')) break;
 
       const celProg = row.find((x) => x.coluna === colNum + 1)?.valor || '';
-      const celRes = row.find((x) => x.coluna === colNum + 3)?.valor || 'Aprovado';
+      const celRes = row.find((x) => x.coluna === colNum + 3)?.valor || ''; // vazio fica vazio: quem aprova é o técnico
       const celDataObj = row.find((x) => x.coluna === colNum + 4);
 
       let dataStr = '';
@@ -521,21 +522,64 @@ function resolverCampo(tag, regra, ctx, avisos) {
 }
 
 // ---- Estudos (ficha + PDFs) -------------------------------------------------
+const NOME_FASE_PRINCIPAL = { termodesinfectora: 'Desinfecção', ultrassonica: 'Lavagem', autoclave: 'Esterilização' };
+
 function descobrirTipoPeloNome(nome) {
   const n = normalizar(nome);
   const r = ESTUDOS.tipoPeloNomeDoArquivo.find((x) => n.includes(normalizar(x.contem)));
   return r ? r.tipo : ESTUDOS.tipoPadrao;
 }
 
+// Número do estudo: primeiro o nome interno gravado pelo software ("09_Termo 02...")
+// e, na falta dele, o nome do arquivo.
+function numeroDoEstudo(pdf) {
+  for (const nome of [pdf?.ensaio?.nome, pdf?.nome]) {
+    const m = String(nome || '').match(/^\s*(?:estudo\s*)?0*(\d{1,3})\s*[°ºª]?\s*(?=[_\-.\s])/i);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+// Liga cada PDF ao estudo de mesmo número. Só volta para a ordem de envio quando
+// os nomes não trazem número nenhum (ou trazem repetido).
+function parearEstudos(tabelaEstudos, pdfs, avisos) {
+  const numeros = pdfs.map(numeroDoEstudo);
+  const confiavel = pdfs.length > 0 && numeros.every(Boolean) && new Set(numeros).size === numeros.length;
+  const daTabela = tabelaEstudos.map((e) => String(e.numero || '').match(/\d+/)?.[0]?.replace(/^0+/, ''));
+
+  if (!tabelaEstudos.length || !confiavel || !numeros.some((n) => daTabela.includes(n))) {
+    if (tabelaEstudos.length && pdfs.length) {
+      avisos.push('Não consegui ligar os PDFs aos estudos pelo número no nome; usei a ordem dos arquivos. Confira cada estudo.');
+    }
+    return Array.from({ length: Math.max(tabelaEstudos.length, pdfs.length) }, (_, i) => ({
+      base: tabelaEstudos[i] || {},
+      pdf: pdfs[i],
+    }));
+  }
+
+  const usados = new Set();
+  const pares = tabelaEstudos.map((base, i) => {
+    const k = numeros.indexOf(daTabela[i]);
+    if (k >= 0) usados.add(k);
+    else avisos.push(`Estudo ${base.numero}: está na ficha, mas não veio PDF com esse número.`);
+    return { base, pdf: k >= 0 ? pdfs[k] : undefined };
+  });
+  pdfs.forEach((pdf, k) => {
+    if (usados.has(k)) return;
+    avisos.push(`${pdf.nome}: PDF do estudo ${numeros[k]}, que não existe na ficha.`);
+    pares.push({ base: {}, pdf });
+  });
+  return pares;
+}
+
 function montarEstudos(tabelas, pdfs, avisos, equipamentoId) {
   const tabelaEstudos = tabelas.estudos;
-  const total = Math.max(tabelaEstudos.length, pdfs.length);
   const lista = [];
+  const pares = parearEstudos(tabelaEstudos, pdfs, avisos);
 
-  for (let i = 0; i < total; i++) {
-    const base = tabelaEstudos[i] || {};
-    const pdf = pdfs[i]; // por enquanto: o PDF nº i vai com o estudo nº i (ordem de envio)
-    const numero = base.numero || String(i + 1);
+  for (let i = 0; i < pares.length; i++) {
+    const { base, pdf } = pares[i];
+    const numero = base.numero || (pdf && numeroDoEstudo(pdf)) || String(i + 1);
     let est = null;
 
     if (pdf) {
@@ -549,6 +593,9 @@ function montarEstudos(tabelas, pdfs, avisos, equipamentoId) {
       }
       
       est = pdf.matriz.length ? estatisticasExposicao(pdf.matriz, tempSetPoint) : { temperatura: {}, pressao: {}, f0: null };
+      // A conta feita a partir da matriz usa a base do F0 (121 °C). Só serve para autoclave.
+      if (est && equipamentoId !== 'autoclave') est.f0 = null;
+      if (est && !est.pressao) est.pressao = {};
       
       // Usa os dados globais lidos diretamente do PDF, se disponíveis (sobrescreve os calculados)
       if (pdf.estatisticasGlobais) {
@@ -597,7 +644,25 @@ function montarEstudos(tabelas, pdfs, avisos, equipamentoId) {
       f0: est?.f0 !== undefined && est?.f0 !== null ? formatar(est.f0, 2) + ' minutos' : '-',
       tem_f0: est?.f0 !== undefined && est?.f0 !== null,
       sem_f0: !(est?.f0 !== undefined && est?.f0 !== null),
+      fases: (pdf?.fases || []).map((f) => ({
+        fase_nome: f.nome || NOME_FASE_PRINCIPAL[equipamentoId] || 'Exposição',
+        fase_t_min: formatTemp(f.min),
+        fase_t_max: formatTemp(f.max),
+        fase_t_media: formatTemp(f.media),
+        principal: !!f.principal,
+      })),
     };
+
+    const det = pdf?.estatisticasGlobais?.letalidadeDetalhe;
+    if (det?.aviso) avisos.push(`Estudo ${numero}: ${det.aviso}`);
+
+    // Na lavadora o critério de A0 é só do ciclo com carga; em câmara vazia o
+    // relatório não traz letalidade.
+    if (equipamentoId === 'termodesinfectora' && /vazi/i.test(item.tipo)) {
+      item.f0 = '-';
+      item.tem_f0 = false;
+      item.sem_f0 = true;
+    }
 
     // Lethality (F0/A0) não se aplica a Câmaras nem Lavadora Ultrassônica
     if (equipamentoId === 'camara' || equipamentoId === 'ultrassonica') {
@@ -618,8 +683,56 @@ function montarEstudos(tabelas, pdfs, avisos, equipamentoId) {
   return lista;
 }
 
+// "3" -> "3 minutos" | "1min" -> "1 minuto" | "00:04:00" -> "4 minutos"
+// "Não Aplicável" continua "Não Aplicável" (antes virava "Não Aplicável min minutos").
+function duracaoPorExtenso(valor) {
+  const t = String(valor ?? '').trim();
+  if (!t || t === '-' || /^n\/c$/i.test(t)) return '-';
+  const plural = (n, u) => `${n} ${u}${n === 1 ? '' : 's'}`;
+  const hms = t.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (hms) {
+    const [h, m, seg] = [Number(hms[1]), Number(hms[2]), Number(hms[3] || 0)];
+    const partes = [];
+    if (h) partes.push(plural(h, 'hora'));
+    if (m) partes.push(plural(m, 'minuto'));
+    if (seg) partes.push(plural(seg, 'segundo'));
+    return partes.join(' e ') || '-';
+  }
+  const num = t.match(/^(\d+(?:[.,]\d+)?)\s*(min(?:uto)?s?\.?)?$/i);
+  if (!num) return t;
+  const txt = num[1].replace('.', ',');
+  return `${txt} minuto${Number(num[1].replace(',', '.')) === 1 ? '' : 's'}`;
+}
+
+// Material lavado em cada programa: o que a pessoa digitou ou, no ValSuite, a
+// descrição da carga que o técnico escreveu no ensaio ("Carga Instrumental").
+function materialDoPrograma(nome, tabelas, pdfs, manuais) {
+  const chave = Object.keys(manuais?.materiais || {}).find((k) => normalizar(k) === normalizar(nome) && manuais.materiais[k]);
+  const digitado = (chave && manuais.materiais[chave]) || manuais?.material_lavado;
+  if (digitado) return digitado;
+  const achados = [];
+  tabelas.estudos.forEach((e, i) => {
+    if (normalizar(e.programa) !== normalizar(nome)) return;
+    const daFicha = String(e.tipo || '').match(/^carga\s+(.+)$/i);
+    const doPdf = String(pdfs[i]?.ensaio?.produto || '').match(/(?:^|\|)\s*(?:com\s+)?carga\s+([^|]+)$/i);
+    const m = (daFicha || doPdf)?.[1]?.trim();
+    if (m && !achados.includes(m)) achados.push(m);
+  });
+  return achados.join(' / ') || '-';
+}
+
+// Quais campos existem em cada equipamento. Vale para a montagem dos dados E para
+// o formulário da tela (antes eram duas listas que podiam divergir).
+const CAMPOS_FORA = {
+  termodesinfectora: /^(calibracao_|indicador_micro_|integrador_quimico_|criterios_aceitacao_texto$|material_lavado$|soil_test_|sono_check_|transdutor_pressao$|f0_minimo)/,
+  autoclave: /^(calibracao_validador$|calibracao_sensores$|indicador_limpeza|detergente_|criterios_aceitacao_texto$|material_lavado$|soil_test_|sono_check_|a0_temperatura)/,
+  camara: /^(calibracao_|indicador_|integrador_|detergente_|material_lavado$|soil_test_|sono_check_|transdutor_pressao$|f0_minimo|a0_temperatura)/,
+  ultrassonica: /^(calibracao_|indicador_micro_|integrador_quimico_|indicador_limpeza|detergente_multi_|criterios_aceitacao_texto$|transdutor_pressao$|f0_minimo|a0_temperatura)/,
+};
+const campoSeAplica = (tag, equipamentoId) => !CAMPOS_FORA[equipamentoId]?.test(tag);
+
 // ---- Função principal -------------------------------------------------------
-function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeamento = {} }) {
+function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeamento = {}, correcoes = {} }) {
   const avisos = [];
   const fichaIdx = ficha ? indexarFicha(ficha) : null;
   const formato = detectarFormatoFicha(fichaIdx);
@@ -638,30 +751,22 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
     }
   }
 
+  // O que a pessoa corrigiu na revisão vale mais que a ficha.
+  tabelas.programas = tabelas.programas.map((p, i) => ({ ...p, ...(correcoes.programas?.[i] || {}) }));
+  tabelas.estudos = tabelas.estudos.map((e) => {
+    const c = correcoes.estudos?.[e.numero];
+    if (!c) return e;
+    return { ...e, ...c, ...(c.data ? { data_ts: undefined } : {}) };
+  });
+
   const ctx = { ficha: fichaIdx, pdfs, manuais, tabelas, equipamentoId, customMapeamento };
   const dados = {};
+  if (Array.isArray(manuais.insumos)) dados.insumos = manuais.insumos;
+  if (manuais.testes_limpeza) dados.testes_limpeza = manuais.testes_limpeza;
+  if (manuais.conclusao_manual) dados.conclusao_manual = manuais.conclusao_manual;
 
   for (const [tag, regra] of Object.entries(CAMPOS)) {
-    // Filtra campos específicos por equipamento
-    if (equipamentoId === 'termodesinfectora') {
-      // Lavadora não tem transdutor de pressão nem indicadores biológicos/químicos de autoclave
-      if (tag === 'calibracao_transdutor') continue;
-      if (tag.startsWith('indicador_micro_') || tag.startsWith('integrador_quimico_')) continue;
-      if (['sistema_validador', 'certificado_validador', 'sensores_utilizados', 'criterios_aceitacao_texto'].includes(tag)) continue;
-    } else if (equipamentoId === 'autoclave') {
-      // Autoclave não tem indicadores de limpeza nem detergentes de lavadora
-      if (tag.startsWith('indicador_limpeza') || tag.startsWith('detergente_')) continue;
-      if (['sistema_validador', 'certificado_validador', 'sensores_utilizados', 'criterios_aceitacao_texto'].includes(tag)) continue;
-    } else if (equipamentoId === 'camara') {
-      // Câmara não tem transdutor nem indicadores de autoclave/lavadora
-      if (tag === 'calibracao_transdutor' || tag === 'calibracao_validador' || tag === 'calibracao_sensores') continue;
-      if (tag.startsWith('indicador_') || tag.startsWith('integrador_') || tag.startsWith('detergente_')) continue;
-    } else if (equipamentoId === 'ultrassonica') {
-      if (tag === 'calibracao_transdutor' || tag === 'calibracao_validador' || tag === 'calibracao_sensores') continue;
-      if (tag.startsWith('indicador_micro_') || tag.startsWith('integrador_quimico_')) continue;
-      if (tag.startsWith('indicador_limpeza') || tag.startsWith('detergente_multi_')) continue;
-      if (tag === 'criterios_aceitacao_texto') continue;
-    }
+    if (!campoSeAplica(tag, equipamentoId)) continue;
 
     if (customMapeamento && customMapeamento[tag]) {
       const cel = String(customMapeamento[tag]).toUpperCase().trim();
@@ -672,6 +777,10 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
     } else {
       dados[tag] = resolverCampo(tag, regra, ctx, avisos);
     }
+  }
+
+  for (const [tag, valor] of Object.entries(correcoes.campos || {})) {
+    if (campoSeAplica(tag, equipamentoId)) dados[tag] = String(valor ?? '').trim();
   }
 
   // Tags adicionais do mapeamento customizado
@@ -691,51 +800,52 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
   dados.programas = tabelas.programas.map((p) => {
     let temp = String(p.temperatura || '');
     if (/^\d+$/.test(temp)) temp += ',0ºC';
+    else if (/^\d+\s*[°º]\s*C$/i.test(temp)) temp = temp.replace(/\s*[°º]\s*C$/i, ',0ºC');
     else if (/^\d+,\d+$/.test(temp)) temp += 'ºC';
 
-    let tempoExp = String(p.tempo_exposicao || '').trim();
-    if (/^\s*00:(\d{2}):00\s*$/.test(tempoExp)) {
-      const min = parseInt(tempoExp.match(/^\s*00:(\d{2}):00\s*$/)[1], 10);
-      tempoExp = `${min} minuto${min === 1 ? '' : 's'}`;
-    } else if (/^\d+$/.test(tempoExp)) {
-      const min = parseInt(tempoExp, 10);
-      tempoExp = `${min} minuto${min === 1 ? '' : 's'}`;
-    } else if (tempoExp) {
-      const clean = tempoExp.replace(/\s*min(utos)?/gi, '').trim();
-      const num = parseInt(clean, 10);
-      if (!isNaN(num)) {
-        tempoExp = `${num} minuto${num === 1 ? '' : 's'}`;
-      } else {
-        tempoExp = `${tempoExp} minutos`;
-      }
-    }
-
-    let tempoSec = String(p.tempo_secagem || '').trim();
-    if (tempoSec === 'N/C' || tempoSec === '' || tempoSec === '-') {
-      tempoSec = '-';
-    } else if (/^\s*00:(\d{2}):00\s*$/.test(tempoSec)) {
-      const min = parseInt(tempoSec.match(/^\s*00:(\d{2}):00\s*$/)[1], 10);
-      tempoSec = `${min} minuto${min === 1 ? '' : 's'}`;
-    } else if (/^\d+$/.test(tempoSec)) {
-      const min = parseInt(tempoSec, 10);
-      tempoSec = `${min} minuto${min === 1 ? '' : 's'}`;
-    } else if (tempoSec) {
-      const clean = tempoSec.replace(/\s*min(utos)?/gi, '').trim();
-      const num = parseInt(clean, 10);
-      if (!isNaN(num)) {
-        tempoSec = `${num} minuto${num === 1 ? '' : 's'}`;
-      } else {
-        tempoSec = `${tempoSec} minutos`;
-      }
-    }
+    const tempoExp = duracaoPorExtenso(p.tempo_exposicao);
+    const tempoSec = duracaoPorExtenso(p.tempo_secagem);
 
     return {
       programa_nome: p.nome || '',
       programa_temperatura: temp,
       programa_tempo_exposicao: tempoExp,
       programa_tempo_secagem: tempoSec,
+      programa_material: materialDoPrograma(p.nome, tabelas, pdfs, manuais),
     };
   });
+
+  // Sistema validador e sensores: da ficha e dos próprios PDFs.
+  if (!dados.sistema_validador && fichaIdx) {
+    const fab = dadosFichaCodigos ? '' : valorParaTexto(celulaDaFicha(fichaIdx, 'C41')?.valor);
+    const mod = dadosFichaCodigos ? '' : valorParaTexto(celulaDaFicha(fichaIdx, 'C42')?.valor);
+    dados.sistema_validador = dadosFichaCodigos
+      ? dadosFichaCodigos.campos.sistema_validador || ''
+      : [fab, mod].filter(Boolean).join(' / ');
+  }
+  if (!dados.sensores_utilizados) {
+    const todos = [];
+    pdfs.forEach((p) => (p.valsuite?.sensores || []).forEach((x) => !todos.includes(x) && todos.push(x)));
+    dados.sensores_utilizados = todos.length > 1 ? `${todos.slice(0, -1).join(', ')} e ${todos[todos.length - 1]}` : todos[0] || '';
+  }
+
+  // A0: a temperatura mínima de contagem depende de cada estudo, então é lida dos PDFs.
+  if (equipamentoId === 'termodesinfectora') {
+    dados.a0_temperatura_minima = String(manuais.a0_temperatura_minima ?? '').trim().replace('.', ',');
+    const limites = pdfs
+      .map((p) => p.estatisticasGlobais?.letalidadeDetalhe)
+      .filter((d) => d && d.tipo === 'A0' && d.temperaturaMinima !== null)
+      .map((d) => d.temperaturaMinima);
+    const distintos = [...new Set(limites)];
+    if (!dados.a0_temperatura_minima && distintos.length) {
+      const contar = (v) => limites.filter((x) => x === v).length;
+      const usado = distintos.reduce((a, b) => (contar(b) > contar(a) ? b : a));
+      dados.a0_temperatura_minima = String(usado).replace('.', ',');
+      if (distintos.length > 1) {
+        avisos.push(`A0: os PDFs usam temperaturas mínimas diferentes (${distintos.map((v) => `${String(v).replace('.', ',')} °C`).join(', ')}). Coloquei ${dados.a0_temperatura_minima} °C no texto; confira.`);
+      }
+    }
+  }
 
   // Estudos
   const estudos = montarEstudos(tabelas, pdfs, avisos, equipamentoId);
@@ -775,35 +885,14 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
       if (!dados.programa_tempo_exposicao) dados.programa_tempo_exposicao = dados.programas[0].programa_tempo_exposicao;
     }
 
-    // 2. Material lavado
-    dados.material_lavado = manuais.material_lavado || dados.material_lavado || 'Mista';
-
-    // 3. Sistema validador e certificados
-    if (!dados.sistema_validador) {
-      const fab = celulaDaFicha(fichaIdx, 'C41')?.valor || 'Keysight';
-      const ns = celulaDaFicha(fichaIdx, 'C43')?.valor || 'MY59015299';
-      const fabLimpo = String(fab).split('/')[0].trim();
-      dados.sistema_validador = `${fabLimpo} / ${ns}`;
+    // 2. Material, validador e insumos: o que não foi informado fica em branco e
+    // vira pendência. Nunca preencher lote, validade ou certificado por padrão.
+    dados.material_lavado = manuais.material_lavado || dados.material_lavado || '';
+    for (const c of ['soil_test', 'sono_check', 'detergente_enzimatico']) {
+      if (!['fabricante', 'lote', 'validade'].every((k) => dados[`${c}_${k}`])) {
+        avisos.push(`Insumo "${c.replace(/_/g, ' ')}": falta fabricante, lote ou validade.`);
+      }
     }
-    if (!dados.certificado_validador) {
-      dados.certificado_validador = manuais.certificado_validador || '31082026-334';
-    }
-    if (!dados.sensores_utilizados) {
-      dados.sensores_utilizados = manuais.sensores_utilizados || '-';
-    }
-
-    // 4. Insumos
-    if (!dados.soil_test_fabricante) dados.soil_test_fabricante = manuais.soil_test_fabricante || 'Steris';
-    if (!dados.soil_test_lote) dados.soil_test_lote = manuais.soil_test_lote || '13183528';
-    if (!dados.soil_test_validade) dados.soil_test_validade = manuais.soil_test_validade || '01/04/2027';
-
-    if (!dados.sono_check_fabricante) dados.sono_check_fabricante = manuais.sono_check_fabricante || 'Matachana';
-    if (!dados.sono_check_lote) dados.sono_check_lote = manuais.sono_check_lote || '30825';
-    if (!dados.sono_check_validade) dados.sono_check_validade = manuais.sono_check_validade || '31/01/2027';
-
-    if (!dados.detergente_enzimatico_fabricante) dados.detergente_enzimatico_fabricante = manuais.detergente_enzimatico_fabricante || 'Luckmann';
-    if (!dados.detergente_enzimatico_lote) dados.detergente_enzimatico_lote = manuais.detergente_enzimatico_lote || '20260614';
-    if (!dados.detergente_enzimatico_validade) dados.detergente_enzimatico_validade = manuais.detergente_enzimatico_validade || '18/12/2027';
 
     // 5. Ajuste no tipo dos estudos com Carga (ex: "Carga Mista")
     if (dados.estudos && dados.material_lavado) {
@@ -852,32 +941,6 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
       dados.criterio_umid_min = 'N/A';
     }
 
-    // 3. Sistema validador e sensores
-    if (!dados.sistema_validador) {
-      const fab = celulaDaFicha(fichaIdx, 'C41')?.valor || 'Ellab';
-      const mod = celulaDaFicha(fichaIdx, 'C42')?.valor || 'E-Val Pro';
-      dados.sistema_validador = `${fab} / ${mod}`;
-    }
-
-    if (!dados.sensores_utilizados) {
-      const todosSensores = [];
-      pdfs.forEach((p) => {
-        if (p.valsuite?.sensores) {
-          p.valsuite.sensores.forEach((s) => {
-            if (!todosSensores.includes(s)) todosSensores.push(s);
-          });
-        }
-      });
-      if (todosSensores.length) {
-        dados.sensores_utilizados =
-          todosSensores.length === 1
-            ? todosSensores[0]
-            : todosSensores.slice(0, -1).join(', ') + ' e ' + todosSensores[todosSensores.length - 1];
-      } else {
-        dados.sensores_utilizados = '-';
-      }
-    }
-
     // 4. Montar estudos 24h, abertura de porta e queda de energia
     dados.estudos_24h = [];
     dados.tem_abertura_porta = false;
@@ -885,10 +948,12 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
 
     let setpointPadrao = '180°C';
 
-    pdfs.forEach((pdf, idx) => {
+    dados.estudos.forEach((estudoLinha, idx) => {
+      const pdf = pdfs.find((p) => p.nome === estudoLinha.arquivo);
+      if (!pdf) return;
       const v = pdf.valsuite;
       const secNome = v?.secaoTexto || pdf.nome || '';
-      const baseEst = tabelas.estudos[idx] || {};
+      const baseEst = tabelas.estudos.find((t) => t.numero === estudoLinha.numero) || {};
 
       const mSp = secNome.match(/(\d+)\s*°?C/i);
       const setpointAtual = mSp ? `${mSp[1]}°C` : (tempsProg[idx] || setpointPadrao);
@@ -896,6 +961,8 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
 
       if (/abertura/i.test(secNome)) {
         dados.tem_abertura_porta = true;
+        dados.ap_num = `Estudo ${estudoLinha.numero}`;
+        dados.ap_res = estudoLinha.resultado || '';
         dados.ap_setpoint = setpointAtual;
         dados.ap_inicio = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /in[íi]cio/i)?.dataHora || v?.dataInicio);
         dados.ap_abertura = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /abertura/i)?.dataHora);
@@ -928,6 +995,8 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
         }
       } else if (/queda/i.test(secNome)) {
         dados.tem_queda_energia = true;
+        dados.qe_num = `Estudo ${estudoLinha.numero}`;
+        dados.qe_res = estudoLinha.resultado || '';
         dados.qe_setpoint = setpointAtual;
         dados.qe_inicio = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /in[íi]cio/i)?.dataHora || v?.dataInicio);
         dados.qe_queda = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /queda/i)?.dataHora);
@@ -962,6 +1031,8 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
       } else {
         const tipoEst = baseEst.tipo || (secNome.toLowerCase().includes('vazio') ? 'vazio' : 'carga');
         dados.estudos_24h.push({
+          numero: estudoLinha.numero,
+          resultado: estudoLinha.resultado || '',
           tipo: tipoEst,
           setpoint: setpointAtual,
           inicio: formatarDataHoraValSuite(acharMarcador(v?.marcadores, /in[íi]cio/i)?.dataHora || v?.dataInicio),
@@ -980,11 +1051,11 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
 
     // Consolidar estudos para as tabelas do modelo oficial de Câmara (Tabela 2, 3 e 4)
     const e24Vazio = dados.estudos_24h.find((e) => e.tipo?.toLowerCase()?.includes('vazio'));
-    const e24Carga = dados.estudos_24h.find((e) => !e.tipo?.toLowerCase()?.includes('vazio')) || dados.estudos_24h[0];
+    const e24Carga = dados.estudos_24h.find((e) => !e.tipo?.toLowerCase()?.includes('vazio'));
 
     if (e24Vazio) {
-      dados.e24_vazio_num = 'Estudo 1';
-      dados.e24_vazio_res = 'Aprovado';
+      dados.e24_vazio_num = `Estudo ${e24Vazio.numero}`;
+      dados.e24_vazio_res = e24Vazio.resultado;
       dados.e24_vazio_t_min = e24Vazio.t_min ? e24Vazio.t_min + '°C' : '-';
       dados.e24_vazio_t_max = e24Vazio.t_max ? e24Vazio.t_max + '°C' : '-';
       dados.e24_vazio_t_media = e24Vazio.t_media ? e24Vazio.t_media + '°C' : '-';
@@ -997,8 +1068,8 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
     }
 
     if (e24Carga) {
-      dados.e24_carga_num = e24Vazio ? 'Estudo 2' : 'Estudo 1';
-      dados.e24_carga_res = 'Aprovado';
+      dados.e24_carga_num = `Estudo ${e24Carga.numero}`;
+      dados.e24_carga_res = e24Carga.resultado;
       dados.e24_carga_t_min = e24Carga.t_min ? e24Carga.t_min + '°C' : '-';
       dados.e24_carga_t_max = e24Carga.t_max ? e24Carga.t_max + '°C' : '-';
       dados.e24_carga_t_media = e24Carga.t_media ? e24Carga.t_media + '°C' : '-';
@@ -1011,8 +1082,6 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
     }
 
     if (dados.tem_abertura_porta) {
-      dados.ap_num = 'Estudo 3';
-      dados.ap_res = 'Aprovado';
       if (dados.ap_fase1_min && dados.ap_fase1_min !== '-') dados.ap_fase1_min += '°C';
       if (dados.ap_fase1_max && dados.ap_fase1_max !== '-') dados.ap_fase1_max += '°C';
       if (dados.ap_fase1_media && dados.ap_fase1_media !== '-') dados.ap_fase1_media += '°C';
@@ -1031,8 +1100,6 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
     }
 
     if (dados.tem_queda_energia) {
-      dados.qe_num = 'Estudo 4';
-      dados.qe_res = 'Aprovado';
       if (dados.qe_fase1_min && dados.qe_fase1_min !== '-') dados.qe_fase1_min += '°C';
       if (dados.qe_fase1_max && dados.qe_fase1_max !== '-') dados.qe_fase1_max += '°C';
       if (dados.qe_fase1_media && dados.qe_fase1_media !== '-') dados.qe_fase1_media += '°C';
@@ -1063,7 +1130,7 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
     dados.qe_fase3_ur_min = '-'; dados.qe_fase3_ur_max = '-'; dados.qe_fase3_ur_media = '-';
   }
 
-  // Tags soltas: {estudo1_t_min} ... {estudo60_f0}
+  // Tags soltas: {estudo1_t_min} ... {estudoN_f0}
   const camposEstudo =
     (equipamentoId === 'termodesinfectora' || equipamentoId === 'ultrassonica')
       ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'f0']
@@ -1071,7 +1138,7 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
       ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media']
       : ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'p_min', 'p_max', 'p_media', 'f0'];
 
-  for (let n = 1; n <= 60; n++) {
+  for (let n = 1; n <= Math.max(60, estudos.length); n++) {
     const e = estudos[n - 1] || {};
     for (const campo of camposEstudo) {
       let val = e[campo] ?? '';
@@ -1105,33 +1172,13 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
     dados[`estudo${n}_sem_f0`] = !e.tem_f0;
   }
 
-  return { dados, avisos };
+  return { dados: prepararParaTemplate(dados, equipamentoId), avisos };
 }
 
 // Campos que a pessoa digita na tela (origem 'manual')
 const camposManuais = (equipamentoId) =>
   Object.entries(CAMPOS)
-    .filter(([tag, r]) => {
-      if (r.origem !== 'manual') return false;
-      if (equipamentoId === 'termodesinfectora') {
-        if (tag === 'calibracao_transdutor') return false;
-        if (tag.startsWith('indicador_micro_') || tag.startsWith('integrador_quimico_')) return false;
-        if (['sistema_validador', 'certificado_validador', 'sensores_utilizados', 'criterios_aceitacao_texto'].includes(tag)) return false;
-      } else if (equipamentoId === 'autoclave') {
-        if (tag.startsWith('indicador_limpeza') || tag.startsWith('detergente_')) return false;
-        if (['sistema_validador', 'certificado_validador', 'sensores_utilizados', 'criterios_aceitacao_texto'].includes(tag)) return false;
-      } else if (equipamentoId === 'camara') {
-        if (tag === 'calibracao_transdutor' || tag === 'calibracao_validador' || tag === 'calibracao_sensores') return false;
-        if (tag.startsWith('indicador_') || tag.startsWith('integrador_') || tag.startsWith('detergente_')) return false;
-      } else if (equipamentoId === 'ultrassonica') {
-        if (tag === 'calibracao_transdutor' || tag === 'calibracao_validador' || tag === 'calibracao_sensores') return false;
-        if (tag.startsWith('indicador_micro_') || tag.startsWith('integrador_quimico_')) return false;
-        if (tag.startsWith('indicador_limpeza') || tag.startsWith('detergente_multi_')) return false;
-        if (['criterios_aceitacao_texto'].includes(tag)) return false;
-        return true;
-      }
-      return true;
-    })
+    .filter(([tag, r]) => r.origem === 'manual' && campoSeAplica(tag, equipamentoId))
     .map(([tag, r]) => ({ tag, rotulo: r.rotulo, padrao: r.padrao }));
 
 
@@ -1167,4 +1214,4 @@ const METADATA_CAMPOS_FICHA = [
   { tag: 'aprovador3_depto', rotulo: 'Aprovador 3 - Setor/Departamento', categoria: 'Aprovadores', celulaPadrao: 'E14', opcional: true, dica: 'Departamento do terceiro responsável' },
 ];
 
-module.exports = { CAMPOS, TABELAS, ESTUDOS, montarDados, camposManuais, METADATA_CAMPOS_FICHA };
+module.exports = { CAMPOS, TABELAS, ESTUDOS, montarDados, camposManuais, numeroDoEstudo, normalizar, indexarFicha, celulaDaFicha, valorParaTexto, duracaoPorExtenso, METADATA_CAMPOS_FICHA };
