@@ -10,7 +10,8 @@ const { lerFicha } = require('../extratores/xlsx');
 const { abrirZip } = require('./zip');
 const { classificar, compactar, ROTULOS } = require('./classificar');
 const { levantarPendencias } = require('./pendencias');
-const { valoresDosArquivos, acharConflitos, sinaisDeOutro, levarEscolhas, levarConfirmacoes, ler, limpo } = require('./troca');
+const { valoresDosArquivos, acharConflitos, sinaisDeOutro, levarEscolhas, levarConfirmacoes, ler, limpo, TODAS } = require('./troca');
+const { fichasDe, anexosDe } = require('../arquivos');
 const { fixarGeradoAntigo, situacaoDoWord } = require('../gerado');
 
 const andamento = new Map(); // id -> { estado, etapa, feito, total, erro }
@@ -41,18 +42,21 @@ function escolher(meta) {
   const escolhas = meta.escolhas || {};
   const uteis = meta.itens.filter((i) => !i.repetidoDe && !i.reprovado);
   const doTipo = (t) => uteis.filter((i) => i.tipo === t);
-  const um = (tipo) => {
+  const usar = (tipo) => {
     const lista = doTipo(tipo);
-    return lista.find((i) => i.id === escolhas[tipo]) || (lista.length === 1 ? lista[0] : null);
+    if (lista.length === 1 || escolhas[tipo] === TODAS) return lista;
+    return lista.filter((i) => i.id === escolhas[tipo]);
   };
 
-  const ficha = um('ficha');
-  const anexo = um('anexo_a');
+  const fichas = usar('ficha').sort((a, b) => a.nome.localeCompare(b.nome, 'pt', { numeric: true }));
+  // O Anexo que mostra a câmara vazia abre a seção
+  const anexos = usar('anexo_a').sort((a, b) => !!b.info?.temVazio - !!a.info?.temVazio || a.nome.localeCompare(b.nome, 'pt', { numeric: true }));
   const estatisticas = doTipo('estatistica').sort(porNumero);
 
   const porEstudo = new Map();
   for (const i of estatisticas) {
-    const n = numeroDoArquivo(i) || i.id;
+    // com duas fichas, o número 1 de cada rodada é outro estudo: a data separa
+    const n = [numeroDoArquivo(i) || i.id, ...(fichas.length > 1 && i.info?.ensaio?.data ? [i.info.ensaio.data] : [])].join(' de ');
     if (!porEstudo.has(n)) porEstudo.set(n, []);
     porEstudo.get(n).push(i);
   }
@@ -65,19 +69,21 @@ function escolher(meta) {
   }
 
   const arq = (i) => (i ? { id: i.id, nome: i.nome, caminho: i.caminho } : null);
-  meta.ficha = arq(ficha);
-  meta.anexoA = arq(anexo);
+  meta.fichas = fichas.map(arq);
+  meta.anexos = anexos.map(arq);
+  meta.ficha = meta.fichas[0] || null;
+  meta.anexoA = meta.anexos[0] || null;
   meta.estudos = estudos.map(arq);
   meta.estudosRepetidos = repetidos;
 }
 
 async function detectarEquipamento(meta) {
   let daFicha = null;
-  if (meta.ficha) {
+  for (const arq of fichasDe(meta)) {
     try {
-      const f = indexarFicha(await lerFicha(meta.ficha.caminho));
+      const f = indexarFicha(await lerFicha(arq.caminho));
       const cod = f.grade.find((c) => c.coluna === 1 && String(c.valor).toUpperCase() === 'EQ-001');
-      daFicha = equipamentoPeloTexto(celulaDaFicha(f, cod ? `${cod.aba}!C${cod.linha}` : 'C16')?.valor);
+      daFicha ||= equipamentoPeloTexto(celulaDaFicha(f, cod ? `${cod.aba}!C${cod.linha}` : 'C16')?.valor);
     } catch { /* ficha ilegível vira pendência */ }
   }
   const nomes = [meta.zipNome, ...meta.itens.slice(0, 1).map((i) => i.pasta.split('/')[0])];
@@ -93,11 +99,12 @@ async function detectarEquipamento(meta) {
 
 // O que a ficha diz do equipamento e do validador, para reconhecer certificados.
 async function lerIdentidade(meta) {
-  if (meta.identidade?.ficha === (meta.ficha?.id || null)) return;
-  const r = { ficha: meta.ficha?.id || null, validador: [], equipamento: [] };
-  try {
-    if (meta.ficha) {
-      const f = indexarFicha(await lerFicha(meta.ficha.caminho));
+  const ids = fichasDe(meta).map((f) => f.id).join('+') || null;
+  if (meta.identidade?.ficha === ids) return;
+  const r = { ficha: ids, validador: [], equipamento: [] };
+  for (const arq of fichasDe(meta)) {
+    try {
+      const f = indexarFicha(await lerFicha(arq.caminho));
       const cod = (c) => f.grade.find((x) => x.coluna === 1 && String(x.valor).toUpperCase() === c);
       const valor = (codigo, celula) => {
         const c = cod(codigo);
@@ -106,10 +113,10 @@ async function lerIdentidade(meta) {
       const temCodigos = !!cod('EQ-001');
       const pegar = (codigo, celula) => (temCodigos && !cod(codigo) ? '' : valor(codigo, celula));
       const series = (t) => t.split(/[\/;,\s]+/).map(compactar).filter((x) => x.length >= 5 && /\d/.test(x));
-      r.validador = series(pegar('IN-003', 'C43'));
-      r.equipamento = [...series(pegar('EQ-004', 'C19')), ...series(pegar('EQ-005', 'C20'))];
-    }
-  } catch { /* ficha ilegível vira pendência */ }
+      r.validador.push(...series(pegar('IN-003', 'C43')));
+      r.equipamento.push(...series(pegar('EQ-004', 'C19')), ...series(pegar('EQ-005', 'C20')));
+    } catch { /* ficha ilegível vira pendência */ }
+  }
   meta.identidade = r;
 }
 
@@ -131,9 +138,9 @@ function escolherCertificados(meta) {
 }
 
 function prepararManuais(meta) {
-  const cargas = meta.itens.find((i) => i.id === meta.anexoA?.id)?.info?.cargas || [];
+  const cargas = anexosDe(meta).flatMap((a) => meta.itens.find((i) => i.id === a.id)?.info?.cargas || []);
   const doAnexo = {};
-  for (const c of cargas) doAnexo[c.programa] = doAnexo[c.programa] ? `${doAnexo[c.programa]} / ${c.material}` : c.material;
+  for (const c of cargas) if (!doAnexo[c.programa]?.split(' / ').includes(c.material)) doAnexo[c.programa] = doAnexo[c.programa] ? `${doAnexo[c.programa]} / ${c.material}` : c.material;
   const digitados = meta.ajustes?.manuais || {};
   const materiais = { ...doAnexo };
   for (const [k, v] of Object.entries(digitados.materiais || {})) {
@@ -251,7 +258,7 @@ async function trocarZip(id, caminhoZip, zipNome) {
       atual.outroEquipamento = sinaisDeOutro(original, antes, nova, depois);
       salvarMeta(id, atual);
       const rDepois = await processarEPendencias(id);
-      const hashDoAnexo = (m) => m.itens.find((i) => i.id === m.anexoA?.id)?.hash;
+      const hashDoAnexo = (m) => anexosDe(m).map((a) => m.itens.find((i) => i.id === a.id)?.hash).join();
       atual.confirmados = levarConfirmacoes(original.confirmados, rAntes.pendencias, rDepois.pendencias, hashDoAnexo(original) !== hashDoAnexo(atual));
       salvarMeta(id, atual);
       await revisarSemFila(id);

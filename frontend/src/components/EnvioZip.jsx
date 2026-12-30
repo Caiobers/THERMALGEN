@@ -524,15 +524,17 @@ export default function EnvioZip({ id }) {
 
       <Secao titulo="Estudos" resumo={`${r.dados.estudos.filter((e) => e.arquivo).length} de ${r.dados.estudos.length} com PDF`}>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[46rem] text-left text-sm tabular-nums">
+          <table className={`w-full ${r.equipamentoId === 'autoclave' ? 'min-w-[64rem]' : 'min-w-[46rem]'} text-left text-sm tabular-nums`}>
             <thead className="text-xs text-slate-500">
-              <tr>{['Nº', 'Programa', 'Tipo', 'Data', 'Mín.', 'Máx.', 'Média', r.equipamentoId === 'autoclave' ? 'F0' : 'A0 (min)', 'Resultado', 'PDF'].map((h) => <th key={h} className="px-2 py-2 font-medium">{h}</th>)}</tr>
+              <tr>{['Nº', 'Programa', 'Tipo', 'Data', ...(r.equipamentoId === 'autoclave' ? ['Temp. mín.', 'Temp. máx.', 'Temp. média', 'Pressão mín. (Bar)', 'Pressão máx. (Bar)', 'Pressão média (Bar)'] : ['Mín.', 'Máx.', 'Média']), r.equipamentoId === 'autoclave' ? 'F0' : 'A0 (min)', 'Resultado', 'PDF'].map((h) => <th key={h} className="px-2 py-2 font-medium">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {r.dados.estudos.map((e) => (
                 <tr key={e.numero} className={e.arquivo ? '' : 'bg-rose-50'}>
-                  <td className="px-2 py-2">{e.numero}</td><td className="px-2 py-2">{e.programa}</td><td className="px-2 py-2">{e.tipo}</td><td className="px-2 py-2 whitespace-nowrap">{e.data}</td>
-                  <td className="px-2 py-2">{e.t_min}</td><td className="px-2 py-2">{e.t_max}</td><td className="px-2 py-2">{e.t_media}</td><td className="px-2 py-2">{String(e.f0 ?? '').replace(/ minutos$/, '')}</td>
+                  <td className="px-2 py-2">{e.numero}{e.ficha && <span className="block whitespace-nowrap text-xs text-slate-500">ficha {e.ficha}, nº {e.numero_ficha}</span>}</td><td className="px-2 py-2">{e.programa}</td><td className="px-2 py-2">{e.tipo}</td><td className="px-2 py-2 whitespace-nowrap">{e.data}</td>
+                  <td className="px-2 py-2">{e.t_min}</td><td className="px-2 py-2">{e.t_max}</td><td className="px-2 py-2">{e.t_media}</td>
+                  {r.equipamentoId === 'autoclave' && ['p_min', 'p_max', 'p_media'].map((c) => <td key={c} className="px-2 py-2">{e[c] || '-'}</td>)}
+                  <td className="px-2 py-2">{String(e.f0 ?? '').replace(/ minutos$/, '')}</td>
                   <td className="px-2 py-2">{e.resultado || '-'}</td>
                   <td className="max-w-52 truncate px-2 py-2 text-xs text-slate-500" title={e.arquivo || ''}>{e.arquivo || 'não veio'}</td>
                 </tr>

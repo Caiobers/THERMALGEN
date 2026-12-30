@@ -7,7 +7,10 @@ const crypto = require('crypto');
 const { normalizar, numeroNoNome } = require('../mapping');
 const { acharPrograma } = require('../programas');
 const { classificarResultado } = require('../finalizar');
-const { ler, igual, limpo } = require('./troca');
+const { ler, igual, limpo, TODAS } = require('./troca');
+const { fichasDe, anexosDe } = require('../arquivos');
+const { numerosDePrograma } = require('../ligacao');
+const { CAMPOS } = require('../mapping');
 
 const vazio = (v) => v === null || v === undefined || ['', '-'].includes(String(v).trim());
 const num = (t) => { const m = String(t ?? '').match(/-?\d+(?:[.,]\d+)?/); return m ? Number(m[0].replace(',', '.')) : null; };
@@ -22,7 +25,16 @@ const COMO_EXPORTAR = {
   XValHP: 'No XValHP, abra o ensaio e exporte em PDF o "Statistics Report".',
 };
 
-function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo }) {
+const ROTULOS_DIFERENCA = {
+  numero_relatorio: 'Número do relatório', cliente_nome: 'Cliente', cliente_endereco: 'Endereço do cliente', equipamento_nome: 'Equipamento',
+  equipamento_fabricante: 'Fabricante', equipamento_modelo: 'Modelo', equipamento_serie: 'Número de série', equipamento_tag: 'TAG',
+  equipamento_ano: 'Ano de fabricação', equipamento_local: 'Local de instalação', ambiente_temperatura: 'Temperatura ambiente',
+  ambiente_umidade: 'Umidade relativa', aprovador1_nome: 'Responsável no cliente', transdutor_pressao: 'Transdutor de pressão', sistema_validador: 'Sistema validador',
+};
+
+function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo, leitura = {} }) {
+  const { ligacao = { porOrdem: [], duvidas: [] }, diferencas = [], semProgramaNemData = [], fichasLidas = [] } = leitura;
+  const variasFichas = fichasLidas.length > 1;
   const p = [];
   const add = (nivel, codigo, grupo, titulo, detalhe, extra = {}) => {
     const chave = `${codigo}:${crypto.createHash('sha1').update(`${titulo}|${detalhe}`).digest('hex').slice(0, 10)}`;
@@ -71,18 +83,22 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo 
     const escolhido = tipo === 'ficha' ? meta.ficha : meta.anexoA;
     if (!achados.length) add('falta', `${tipo}_ausente`, 'arquivos', `Falta: ${titulo}`, 'Não veio no zip.', { comoResolver: como, tecnico: true });
     else if (!escolhido) {
-      add('falta', `${tipo}_multipla`, 'arquivos', `Vieram ${achados.length} versões diferentes: ${titulo}`, 'Escolha qual vale para este relatório.', {
-        escolha: tipo, opcoes: achados.map((i) => ({ id: i.id, nome: i.nome, pasta: i.pasta })),
+      add('falta', `${tipo}_multipla`, 'arquivos', `Vieram ${achados.length} versões diferentes: ${titulo}`, 'Escolha qual vale para este relatório, ou use os arquivos juntos se um completa o outro.', {
+        escolha: tipo, opcoes: [
+          { id: TODAS, nome: `Usar os ${achados.length} arquivos juntos`, pasta: 'Quando um arquivo complementa o outro no mesmo relatório.' },
+          ...achados.map((i) => ({ id: i.id, nome: `Só ${i.nome}`, pasta: i.pasta })),
+        ],
       });
     }
   }
-  if (meta.ficha && !ficha) {
+  if (fichasDe(meta).length && (!ficha || (variasFichas ? fichasLidas.length : 1) < fichasDe(meta).length)) {
     add('falta', 'ficha_ilegivel', 'arquivos', 'A ficha de ensaio não abriu', avisos.find((a) => /Ficha/.test(a)) || 'Arquivo com defeito.', { comoResolver: 'Abra no Excel, salve de novo como .xlsx e reenvie.', tecnico: true });
   }
 
   // ---------- Estudos ----------
   const daFicha = ficha ? dados.estudos.filter((e) => e.programa || e.resultado || e.data) : [];
-  const semPdf = daFicha.filter((e) => !e.arquivo);
+  const emDuvida = new Set(ligacao.duvidas.map((d) => d.numero));
+  const semPdf = daFicha.filter((e) => !e.arquivo && !emDuvida.has(e.numero));
   const mapaOriginais = new Map(originais.map((i) => [numeroDoArquivo(i), i]).filter(([n]) => n));
   const semNumero = originais.filter((i) => !numeroDoArquivo(i));
   const como = COMO_EXPORTAR[software] || COMO_EXPORTAR.ValSuite;
@@ -103,13 +119,27 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo 
     add('falta', 'estatistica_ausente', 'arquivos', 'Falta: PDFs de estatística dos estudos', 'Nenhum PDF com as temperaturas dos estudos veio no zip.', { comoResolver: como, tecnico: true });
   }
   for (const r of meta.estudosRepetidos || []) {
-    add('falta', `estudo_repetido_${r.numero}`, 'estudos', `Vieram ${r.itens.length} PDFs diferentes para o estudo ${r.numero}`, 'Escolha qual vale.', {
-      escolha: `estudos.${r.numero}`, opcoes: r.itens.map((id) => meta.itens.find((i) => i.id === id)).map((i) => ({ id: i.id, nome: i.nome, pasta: i.pasta })),
+    add('falta', `estudo_repetido_${r.numero.replace(/\W+/g, '_')}`, 'estudos', `Vieram ${r.itens.length} PDFs diferentes para o estudo ${r.numero}`, 'Escolha qual vale.', {
+      escolha: ['estudos', r.numero], opcoes: r.itens.map((id) => meta.itens.find((i) => i.id === id)).map((i) => ({ id: i.id, nome: i.nome, pasta: i.pasta })),
     });
   }
   const foraDaFicha = ficha ? dados.estudos.filter((e) => e.arquivo && !daFicha.includes(e)) : [];
+  for (const d of ligacao.duvidas) {
+    const qual = `${d.numero_ficha}${variasFichas ? ` da ficha ${d.ficha}` : ''}`;
+    add('falta', `ligacao_${d.chave}`, 'estudos', `Qual é o PDF do estudo ${qual}?`, `A ficha diz: ${[d.programa || 'sem programa', d.tipo, d.data || 'sem data'].filter(Boolean).join(', ')}. Não consegui ter certeza só pelos arquivos. Se nenhum for o certo, falta o PDF desse estudo.`, {
+      escolha: ['ligacoes', d.chave], opcoes: d.candidatos.map((c) => ({ id: c.id, nome: c.nome, pasta: c.data ? `Ensaio de ${c.data}` : 'Sem data no PDF' })),
+    });
+  }
+  if (ligacao.porOrdem.length) {
+    add('conferir', 'ligacao_na_ordem', 'estudos', 'Confira a ligação entre a ficha e os PDFs', `Data e programa batem, mas há mais de um estudo igual no dia, então segui a ordem: ${ligacao.porOrdem.map((x) => `estudo ${x.numero_ficha}${variasFichas ? ` da ficha ${x.ficha}` : ''} é o ${x.pdf.nome}`).join('; ')}.`);
+  }
+  const semDadosNaFicha = dados.estudos.filter((e) => semProgramaNemData.includes(e.numero));
+  if (semDadosNaFicha.length) {
+    add('conferir', 'estudo_so_pelo_numero', 'estudos', 'Estudo sem programa e sem data na ficha', `${semDadosNaFicha.map((e) => `Estudo ${e.numero} (${e.arquivo}): ${e.resultado || 'sem resultado'}`).join('; ')}. Liguei só pelo número. Confirme com o técnico se o resultado é mesmo o desse PDF.`);
+  }
   if (foraDaFicha.length) {
-    add('falta', 'pdf_sem_estudo', 'estudos', 'Há PDF de estudo que não está na ficha', `Estudo ${lista(foraDaFicha.map((e) => `${e.numero} (${e.arquivo})`))}.`, { comoResolver: 'Peça ao técnico para corrigir a ficha ou retire o PDF do zip.', tecnico: true });
+    const outraFicha = doTipo('ficha').length > fichasDe(meta).length && meta.escolhas?.ficha;
+    add('falta', 'pdf_sem_estudo', 'estudos', 'Há PDF de estudo que não está na ficha', `Estudo ${lista(foraDaFicha.map((e) => `${e.numero} (${e.arquivo})`))}.`, { comoResolver: `${outraFicha ? 'Veio mais de uma ficha no zip: se elas se completam, escolha usar juntas. Senão, peça' : 'Peça'} ao técnico para corrigir a ficha ou retire o PDF do zip.`, tecnico: true });
   }
   if (avisos.some((a) => /usei a ordem dos arquivos/.test(a))) {
     add('conferir', 'ligacao_por_ordem', 'estudos', 'Os PDFs não têm o número do estudo no nome', 'Liguei cada PDF ao estudo pela ordem dos arquivos. Confira a tabela de estudos.');
@@ -155,16 +185,16 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo 
     if (semTipo.length) add('falta', 'tipo_ausente', 'estudos', 'Estudo sem Vazio/Carga na ficha', `Estudo ${nums(semTipo)}.`, { corrigirEstudos: { campo: 'tipo', numeros: semTipo.map((e) => e.numero) } });
 
     // data da ficha x data em que o ensaio rodou
-    const porArquivo = new Map(pdfs.map((x) => [x.nome, x]));
-    const datas = daFicha.filter((e) => e.arquivo && porArquivo.get(e.arquivo)?.ensaio?.data && porArquivo.get(e.arquivo).ensaio.data !== e.data);
+    const pdfDe = (e) => pdfs.find((x) => (e.arquivo_id ? x.id === e.arquivo_id : x.nome === e.arquivo));
+    const datas = daFicha.filter((e) => e.arquivo && pdfDe(e)?.ensaio?.data && pdfDe(e).ensaio.data !== e.data);
     if (datas.length) {
-      add('conferir', 'data_divergente', 'estudos', 'Data da ficha diferente da data do PDF', datas.map((e) => `Estudo ${e.numero}: ficha ${e.data || 'vazia'}, PDF ${porArquivo.get(e.arquivo).ensaio.data}`).join('; ') + '.', {
-        sugestaoEstudos: { campo: 'data', valores: Object.fromEntries(datas.map((e) => [e.numero, porArquivo.get(e.arquivo).ensaio.data])), rotulo: 'Usar as datas dos PDFs' },
+      add('conferir', 'data_divergente', 'estudos', 'Data da ficha diferente da data do PDF', datas.map((e) => `Estudo ${e.numero}: ficha ${e.data || 'vazia'}, PDF ${pdfDe(e).ensaio.data}`).join('; ') + '.', {
+        sugestaoEstudos: { campo: 'data', valores: Object.fromEntries(datas.map((e) => [e.numero, pdfDe(e).ensaio.data])), rotulo: 'Usar as datas dos PDFs' },
       });
     }
     // Vazio/Carga da ficha x PDF
     const cargas = daFicha.filter((e) => {
-      const x = porArquivo.get(e.arquivo);
+      const x = e.arquivo && pdfDe(e);
       if (!x || vazio(e.tipo)) return false;
       const t = normalizar(`${x.ensaio?.nome || ''} ${x.ensaio?.produto || ''}`);
       const v = /\bvazi[oa]\b/.test(t), c = /\bcarga\b/.test(t);
@@ -175,7 +205,7 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo 
         const orfaos = [...new Set(daFicha.filter((e) => e.programa && !naoConsta(e.programa) && !acharPrograma(e.programa, dados.programas, (x) => x.programa_nome)).map((e) => e.programa))];
     const semProg = eq === 'camara' ? [] : daFicha.filter((e) => !e.programa || naoConsta(e.programa));
     if (semProg.length) {
-      const doPdf = Object.fromEntries(semProg.map((e) => [e.numero, porArquivo.get(e.arquivo)?.valsuite?.secaoTexto?.replace(/_/g, ' ')]).filter(([, t]) => t));
+      const doPdf = Object.fromEntries(semProg.map((e) => [e.numero, pdfDe(e)?.valsuite?.secaoTexto?.replace(/_/g, ' ')]).filter(([, t]) => t));
       add('conferir', 'programa_ausente', 'estudos', 'Estudo sem programa na ficha', `Estudo ${nums(semProg)}. O resumo do relatório mostra o programa de cada estudo.`, Object.keys(doPdf).length ? { sugestaoEstudos: { campo: 'programa', valores: doPdf, rotulo: 'Usar o que está escrito nos PDFs' } } : {});
     }
     if (orfaos.length && eq !== 'camara') add('conferir', 'programa_desconhecido', 'dados', 'Programa do estudo não está na lista de programas da ficha', `${lista(orfaos)}.`);
@@ -212,7 +242,7 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo 
     const fora = [];
     for (const e of comPdf) {
       if (classificarResultado(e.resultado) === 'reprovado' || /^Simulação/.test(e.programa)) continue;
-      const x = pdfs.find((q) => q.nome === e.arquivo);
+      const x = pdfs.find((q) => (e.arquivo_id ? q.id === e.arquivo_id : q.nome === e.arquivo));
       const f = x?.valsuite?.limites || (eq === 'peroxido' ? deTexto(ehVazio(e) ? 'vazio' : 'carga') : null);
       const [a, b] = [num(e.t_min), num(e.t_max)];
       if (f && a !== null && b !== null && (a < f[0] || b > f[1])) fora.push(`Estudo ${e.numero}: ${e.t_min} a ${e.t_max}, critério ${f.join(' a ').replace(/\./g, ',')} °C`);
@@ -320,11 +350,22 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo 
   }
   if (eq === 'ultrassonica' && vazio(dados.material_lavado)) add('falta', 'campo_material_lavado', 'dados', 'Falta: material lavado', 'Não está na ficha.', campo('manuais.material_lavado', 'Material lavado'));
 
-  const anexo = meta.itens.find((i) => i.id === meta.anexoA?.id)?.info;
-  if (anexo?.fotosVazias) add('conferir', 'anexo_foto_vazia', 'arquivos', 'O Anexo A tem espaço de foto sem foto', `${anexo.fotosVazias} no arquivo. Tirei do relatório. Se faltou uma foto, cole no Anexo A e envie de novo.`);
-  if (anexo?.etiquetasSoltas) add('conferir', 'anexo_etiquetas', 'arquivos', 'O Anexo A tem etiquetas de sensor fora da foto', 'Estão abaixo do quadro da foto e podem empurrar a "Obs." para outra página. Se não são usadas, apague do Anexo A.');
-  const cargasVazias = meta.itens.find((i) => i.id === meta.anexoA?.id)?.info;
-  if (ficha && cargasVazias?.temVazio && daFicha.length && !daFicha.some(ehVazio)) add('conferir', 'anexo_vazio', 'arquivos', 'O Anexo A mostra câmara vazia, mas não há estudo vazio', 'Se essa parte tiver foto, vai para o relatório como está no Anexo; sem foto, ela sai. Se não se aplica, tire do arquivo.');
+  const anexos = anexosDe(meta).map((a) => meta.itens.find((i) => i.id === a.id)?.info).filter(Boolean);
+  const somar = (k) => anexos.reduce((n, a) => n + (Number(a[k]) || 0), 0);
+  const anexo = { fotosVazias: somar('fotosVazias'), etiquetasSoltas: somar('etiquetasSoltas'), temVazio: anexos.some((a) => a.temVazio) };
+  // Programa com carga que não aparece em nenhum Anexo A
+  const noAnexo = new Set(anexos.flatMap((a) => a.cargas || []).flatMap((c) => [...numerosDePrograma(`${c.programa} | ${c.material}`), ...(/^\W*p?\W*0*\d{1,3}\W*$/i.test(c.programa) ? [String(num(c.programa.match(/\d+/)[0]))] : [])]));
+  if (noAnexo.size && ficha) {
+    const semPosicao = new Map();
+    for (const e of daFicha.filter((x) => !ehVazio(x))) {
+      const ns = [...numerosDePrograma(e.programa)];
+      if (ns.length && !ns.some((n) => noAnexo.has(n))) semPosicao.set(e.programa, [...(semPosicao.get(e.programa) || []), e.numero]);
+    }
+    if (semPosicao.size) add('conferir', 'anexo_programa_ausente', 'arquivos', 'Programa sem posição dos sensores no Anexo A', `${[...semPosicao].map(([p2, ns]) => `${p2} (estudo ${lista(ns)})`).join('; ')}. Se a carga é a mesma de outro programa, está certo. Senão, peça ao técnico o Anexo A completo.`);
+  }
+  if (anexo.fotosVazias) add('conferir', 'anexo_foto_vazia', 'arquivos', 'O Anexo A tem espaço de foto sem foto', `${anexo.fotosVazias} no arquivo. Tirei do relatório. Se faltou uma foto, cole no Anexo A e envie de novo.`);
+  if (anexo.etiquetasSoltas) add('conferir', 'anexo_etiquetas', 'arquivos', 'O Anexo A tem etiquetas de sensor fora da foto', 'Estão abaixo do quadro da foto e podem empurrar a "Obs." para outra página. Se não são usadas, apague do Anexo A.');
+  if (ficha && anexo.temVazio && daFicha.length && !daFicha.some(ehVazio)) add('conferir', 'anexo_vazio', 'arquivos', 'O Anexo A mostra câmara vazia, mas não há estudo vazio', 'Se essa parte tiver foto, vai para o relatório como está no Anexo; sem foto, ela sai. Se não se aplica, tire do arquivo.');
 
   // ---------- Coerência geral ----------
   if (ficha) {
@@ -344,8 +385,18 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo 
     if (tags.length) add('conferir', 'tag_divergente', 'dados', 'TAG não bate', `No relatório: ${dados.equipamento_tag || 'vazia'}. Nos nomes dos arquivos: ${lista(tags)}.`, campo('correcoes.campos.equipamento_tag', 'TAG', { valor: dados.equipamento_tag }));
     const amb = num(dados.ambiente_temperatura);
     if (amb !== null && (amb < 10 || amb > 35)) add('conferir', 'ambiente', 'dados', 'Temperatura ambiente fora do normal', `A ficha diz ${dados.ambiente_temperatura}.`, campo('correcoes.campos.ambiente_temperatura', 'Temperatura ambiente', { valor: dados.ambiente_temperatura }));
-    const c46 = ficha.grade.find((c) => c.endereco === 'C46' && /^\d+$/.test(String(c.valor)))?.valor;
-    if (c46 && Number(c46) !== daFicha.length) add('conferir', 'quantidade', 'dados', 'Quantidade de estudos da ficha não fecha', `Diz ${c46}, mas a tabela tem ${daFicha.length}.`);
+    const naoFecha = fichasLidas.filter((f) => f.quantidade && f.quantidade !== f.estudos);
+    if (naoFecha.length) add('conferir', 'quantidade', 'dados', 'Quantidade de estudos da ficha não fecha', naoFecha.map((f) => `${variasFichas ? `${f.nome}: diz` : 'Diz'} ${f.quantidade}, mas a tabela tem ${f.estudos}.`).join(' '));
+    for (const d of diferencas) {
+      if (d.programa) {
+        add('conferir', `fichas_programa_${compacto(d.programa)}`, 'dados', `Programa ${d.programa}: as fichas trazem valores diferentes`, 'Coloquei os dois na tabela de programação. Confira temperatura e tempos.');
+        continue;
+      }
+      const base = CAMPOS[d.tag]?.origem === 'manual' || d.tag === 'sistema_validador' ? 'manuais' : 'correcoes.campos';
+      if (limpo(ler(meta.ajustes, `${base}.${d.tag}`))) continue;
+      const rot = ROTULOS_DIFERENCA[d.tag] || CAMPOS[d.tag]?.rotulo || d.tag;
+      add('conferir', `fichas_diferem_${d.tag}`, 'dados', `${rot}: as duas fichas dizem coisas diferentes`, `Estou usando "${d.usado}". A outra ficha diz "${d.outro}".`, campo(`${base}.${d.tag}`, rot, { valor: d.usado, sugestao: d.outro }));
+    }
   }
 
   // Troca de sensor no meio do ensaio

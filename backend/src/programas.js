@@ -25,4 +25,4 @@ function acharPrograma(nome, lista, pegar = (x) => x) {
   return null;
 }
 
-module.exports = { acharPrograma };
+module.exports = { acharPrograma, nucleoDoPrograma: nucleo };

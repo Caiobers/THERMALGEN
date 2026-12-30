@@ -25,7 +25,7 @@ test('dois certificados ou duas fichas diferentes pedem escolha', () => {
     item('ficha', 'a.xlsx'), item('ficha', 'b.xlsx'),
     item('certificado_validador', 'c1.pdf', { info: { numero: '1' } }), item('certificado_validador', 'c2.pdf', { info: { numero: '2' } }),
   ]));
-  assert.equal(p.find((x) => x.codigo === 'ficha_multipla').opcoes.length, 2);
+  assert.deepEqual(p.find((x) => x.codigo === 'ficha_multipla').opcoes.map((o) => o.id), ['todas', 'a.xlsx', 'b.xlsx']);
   assert.equal(p.find((x) => x.codigo === 'certificado_multiplo').opcoes.length, 2);
 });
 
