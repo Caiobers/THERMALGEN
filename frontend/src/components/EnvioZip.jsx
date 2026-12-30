@@ -119,7 +119,7 @@ export default function EnvioZip({ id }) {
     const pedir = todos.filter(soDoTecnico);
     return [
       ...(pedir.length ? [{ id: 'tecnico', nivel: 'falta', titulo: 'Peça estes arquivos ao técnico', detalhe: 'Eles não vieram no zip ou vieram com defeito. O resto você já pode responder.', itens: pedir, pronto: false }] : []),
-      ...[...naOrdem('falta'), ...naOrdem('conferir')].map((p) => ({ ...p, id: idDoPasso(p), pronto: resolvido(p) })),
+      ...[...naOrdem('falta'), ...naOrdem('conferir')].map((p) => ({ ...p, id: idDoPasso(p), pronto: resolvido(p) || !!p.emBranco })),
     ];
   }
 
@@ -157,6 +157,7 @@ export default function EnvioZip({ id }) {
       ajustes: { ...x.ajustes, manuais: { ...x.ajustes?.manuais, ...corpo.manuais } },
       pendencias: x.pendencias.map((p) => ({
         ...p,
+        emBranco: !!p.branco && (corpo.deixarEmBranco?.includes(p.branco) || (p.emBranco && !corpo.tirarDoBranco?.includes(p.branco))),
         confirmado: corpo.confirmar?.includes(p.chave) || (p.confirmado && !corpo.desconfirmar?.includes(p.chave)),
       })),
     }));
@@ -268,6 +269,8 @@ export default function EnvioZip({ id }) {
     const id2 = proximoPasso(lista2, passo.id, depois);
     if (id2) irPasso(id2); else irAba('dados');
   };
+  const emBranco = passos.filter((p) => p.emBranco);
+  const deixarEmBranco = () => { ajustar({ deixarEmBranco: [passo.branco] }); seguir(); };
   const deixarParaDepois = () => { const a = new Set(adiados).add(passo.id); setAdiados(a); seguir(a); };
   const simOuNao = passo && !passo.pronto && passo.nivel === 'conferir' && (!passo.perguntas || passo.confirmavel);
 
@@ -279,7 +282,7 @@ export default function EnvioZip({ id }) {
     if (!(await esvaziarFila())) return;
     const novos = montarPassos(ultimo.current);
     const p = novos.find((x) => x.id === passo.id);
-    if (p && !p.pronto) { setAviso(p.perguntas?.length > 1 || p.corrigirEstudos ? 'Ainda falta responder uma parte.' : 'Escolha ou digite uma resposta, ou deixe para depois.'); return; }
+    if (p && !p.pronto) { setAviso(p.perguntas?.length > 1 || p.corrigirEstudos ? 'Ainda falta responder uma parte.' : `Escolha ou digite uma resposta, ou ${passo.branco ? 'deixe em branco' : 'deixe para depois'}.`); return; }
     seguir(adiados, novos);
   }
 
@@ -346,7 +349,7 @@ export default function EnvioZip({ id }) {
                       {l.map((p) => (
                         <li key={p.id}>
                           <button type="button" aria-current={p.id === passo.id ? 'true' : undefined} onClick={() => irPasso(p.id)} className={`flex min-h-11 w-full items-start gap-2.5 rounded-xl px-3 py-2 text-left text-sm ${p.id === passo.id ? 'bg-marca-100 font-semibold text-slate-900' : 'text-slate-700 hover:bg-marca-50'}`}>
-                            {p.pronto ? <CheckCircle2 size={16} aria-label="Respondida" className="mt-0.5 shrink-0 text-emerald-700" /> : <Circle size={16} aria-label="Sem resposta" className="mt-0.5 shrink-0 text-amber-700" />}
+                            {p.pronto ? <CheckCircle2 size={16} aria-label={p.emBranco ? 'Em branco' : 'Respondida'} className="mt-0.5 shrink-0 text-emerald-700" /> : <Circle size={16} aria-label="Sem resposta" className="mt-0.5 shrink-0 text-amber-700" />}
                             <span className="min-w-0 break-words">{p.titulo.replace(/^Falta: /, '')}</span>
                           </button>
                         </li>
@@ -358,7 +361,7 @@ export default function EnvioZip({ id }) {
             )}
             <section aria-labelledby="t-passo" className={`min-w-0 flex-[2_1_24rem] rounded-3xl bg-white p-6 sm:p-8 ${docs.length ? '' : 'mx-auto max-w-3xl'}`}>
               <h2 id="t-passo" className="text-balance break-words text-2xl font-bold leading-tight text-slate-900">{passo.resolvido ? passo.titulo.replace(/^Falta: /, '') : passo.titulo}</h2>
-              {passo.pronto && <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-800"><Check size={16} /> {passo.confirmado && !passo.perguntas ? 'Conferido' : 'Respondida'}</p>}
+              {passo.pronto && <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-800"><Check size={16} /> {passo.emBranco ? 'Vai sair em branco no Word' : passo.confirmado && !passo.perguntas ? 'Conferido' : 'Respondida'}</p>}
               {!passo.resolvido && passo.detalhe && <p className="mt-2 break-words text-base text-slate-700">{passo.detalhe}</p>}
               {!passo.resolvido && passo.comoResolver && <p className="mt-2 text-base text-slate-700"><strong className="font-semibold text-slate-900">Como resolver:</strong> {passo.comoResolver}</p>}
               {passo.itens && (
@@ -384,7 +387,10 @@ export default function EnvioZip({ id }) {
                 <button type="button" className={secundario} disabled={passos[0].id === passo.id} onClick={() => irPasso(passos[passos.findIndex((p) => p.id === passo.id) - 1].id)}>Voltar</button>
                 <div className="flex flex-wrap gap-2">
                   {passo.pronto && passo.confirmado && !passo.perguntas && <button type="button" className={secundario} onClick={() => ajustar({ desconfirmar: [passo.chave] })}>Desmarcar</button>}
-                  {!passo.pronto && <button type="button" className={secundario} onClick={deixarParaDepois}>{passo.itens ? 'Seguir com o resto' : 'Deixar para depois'}</button>}
+                  {passo.emBranco && <button type="button" className={secundario} onClick={() => ajustar({ tirarDoBranco: [passo.branco] })}>Não deixar em branco</button>}
+                  {!passo.pronto && (passo.branco
+                    ? <button type="button" className={secundario} onClick={deixarEmBranco}>Deixar em branco</button>
+                    : <button type="button" className={secundario} onClick={deixarParaDepois}>{passo.itens ? 'Seguir com o resto' : 'Deixar para depois'}</button>)}
                   {!passo.itens && <button type="button" className={`${primario} !min-h-12 !px-6 !text-base`} onClick={responderESeguir}>{passo.pronto ? (abertos ? 'Próxima' : 'Ver os dados e gerar') : simOuNao ? `${passo.confirmavel || 'Conferi'} e seguir`.replace('A ordem está certa e seguir', 'A ordem está certa') : 'Salvar e seguir'}</button>}
                 </div>
               </div>
@@ -407,7 +413,7 @@ export default function EnvioZip({ id }) {
                   <p className="mt-1 text-sm text-slate-800">
                     {velho && gerado.rascunho ? 'Você mudou dados depois de gerar. Se precisar dele, gere outro.'
                       : velho ? 'Algum dado mudou depois que ele foi gerado. Gere de novo antes de enviar ao cliente.'
-                      : gerado.rascunho ? 'O que falta está marcado com [PENDENTE] no Word. Não envie ao cliente.' : 'Já está no Histórico. Confira o Word antes de assinar.'}
+                      : gerado.rascunho ? emBranco.length ? 'O que você deixou em branco saiu vazio. O resto que falta está marcado com [PENDENTE]. Não envie ao cliente.' : 'O que falta está marcado com [PENDENTE] no Word. Não envie ao cliente.' : 'Já está no Histórico. Confira o Word antes de assinar.'}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -421,8 +427,9 @@ export default function EnvioZip({ id }) {
           )}
 
           <section aria-labelledby="t-final" className="rounded-3xl bg-white p-6 sm:p-8">
-            <h2 id="t-final" className="text-2xl font-bold text-slate-900">{abertos ? 'O que já está preenchido' : 'Tudo preenchido. Confere?'}</h2>
+            <h2 id="t-final" className="text-2xl font-bold text-slate-900">{abertos ? 'O que já está preenchido' : emBranco.length ? 'Nenhuma dúvida aberta. Confere?' : 'Tudo preenchido. Confere?'}</h2>
             <p className="mt-1 text-base text-slate-700">{abertos ? `${abertos === 1 ? 'Ficou 1 dúvida' : `Ficaram ${abertos} dúvidas`} na outra seção.` : 'É isto que vai no relatório.'}</p>
+            {emBranco.length > 0 && <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-slate-800"><strong className="font-semibold">Em branco no Word:</strong> {emBranco.map((p) => ({ insumos: 'Insumos usados', testes_limpeza: 'Testes de limpeza' }[p.codigo] || p.campo?.rotulo || p.titulo.replace(/^Falta: /, ''))).join('; ')}. Enquanto houver dado em branco, o Word sai como rascunho.</p>}
             <div className="mt-6 grid gap-x-10 gap-y-7 lg:grid-cols-2">
               {blocos.map(([titulo, linhas]) => (
                 <div key={titulo} className="min-w-0">
@@ -498,13 +505,13 @@ export default function EnvioZip({ id }) {
             <p className="flex items-center gap-2 text-sm text-slate-700" role="status">
               {gerando || salvando ? <Loader2 size={16} className="animate-spin text-marca-600" /> : r.podeGerar && !semSalvar ? <CheckCircle2 size={16} className="text-emerald-600" /> : <AlertCircle size={16} className="text-amber-600" />}
               {gerando ? 'Montando o Word. Pode levar alguns segundos.' : salvando ? 'Salvando' : semSalvar ? 'Há alteração sem salvar'
-                : r.podeGerar ? 'Nada pendente. Tudo salvo.' : `${[r.bloqueiam && `${r.bloqueiam} ${r.bloqueiam === 1 ? 'item faltando' : 'itens faltando'}`, r.aConferir && `${r.aConferir} para conferir`].filter(Boolean).join(', ')}. Tudo salvo.`}
+                : r.podeGerar ? 'Nada pendente. Tudo salvo.' : `${[abertos && `${abertos} ${abertos === 1 ? 'dúvida' : 'dúvidas'}`, emBranco.length && `${emBranco.length} em branco`].filter(Boolean).join(', ') || 'Conferindo'}. Tudo salvo.`}
             </p>
             <div className="flex flex-wrap gap-2">
-              {!r.podeGerar && <button type="button" className={secundario} disabled={salvando || gerando || !r.equipamentoId} onClick={() => gerar(true)}>Gerar rascunho</button>}
+              {!r.podeGerar && <button type="button" className={abertos ? secundario : `${primario} !min-h-12 !px-6 !text-base`} disabled={salvando || gerando || !r.equipamentoId} onClick={() => gerar(true)}>Gerar rascunho</button>}
               {abertos > 0
                 ? <button type="button" className={`${primario} !min-h-12 !px-6 !text-base`} onClick={() => { setAdiados(new Set()); irPasso(passos.find((p) => !p.pronto).id); }}>{abertos === 1 ? 'Responder a dúvida' : `Responder as ${abertos} dúvidas`}</button>
-                : <button type="button" className={`${primario} !min-h-12 !px-6 !text-base`} disabled={salvando || gerando || !r.podeGerar} onClick={() => gerar(false)}>{velho && !gerado.rascunho ? 'Gerar de novo' : 'Gerar o relatório em Word'}</button>}
+                : !emBranco.length && <button type="button" className={`${primario} !min-h-12 !px-6 !text-base`} disabled={salvando || gerando || !r.podeGerar} onClick={() => gerar(false)}>{velho && !gerado.rascunho ? 'Gerar de novo' : 'Gerar o relatório em Word'}</button>}
             </div>
           </div>
         </>

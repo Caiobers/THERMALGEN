@@ -27,6 +27,7 @@ function impressao(meta) {
   if (anexosDe(meta).length > 1) base.anexos = anexosDe(meta).map(hash);
   // Endereço que veio do zip, e não digitado: mudou o arquivo, mudou o relatório.
   if (!base.manuais.cliente_endereco && meta.achados?.enderecos?.length) base.enderecos = meta.achados.enderecos.map((e) => [e.nomes, e.valor]);
+  if (meta.emBranco?.length) base.emBranco = [...meta.emBranco].sort();
   const ligacoes = Object.entries(meta.escolhas?.ligacoes || {});
   if (Object.keys(meta.escolhas?.programas || {}).length) base.programas = meta.escolhas.programas;
   if (ligacoes.length) base.ligacoes = Object.fromEntries(ligacoes.map(([k, id]) => [k, hash({ id })]));
