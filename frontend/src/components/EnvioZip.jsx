@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { ajustarPacote, buscarPacote, gerarPacote, trocarPacote, urlItemPacote } from '../api.js';
 import { EQUIPAMENTOS } from '../equipamentos.js';
-import { documentosDoPasso, idDoPasso, proximoPasso, resolvido, soDoTecnico } from '../revisao.js';
+import { documentosDoPasso, emDuvida, faixa, idDoPasso, proximoPasso, resolvido, soDoTecnico } from '../revisao.js';
 import { Erro, caixa, entrada, primario, secundario, zipValido } from '../ui.jsx';
 import Documento from './Documento.jsx';
 import Resposta, { Campo, montar } from './Resposta.jsx';
@@ -72,7 +72,7 @@ export default function EnvioZip({ id }) {
   const posicao = useRef(new Map());
   const escolherZip = useRef(null);
   const ultimo = useRef(null); // revisão mais recente, para ler logo depois de salvar
-  const [aba, setAba] = useState('perguntas');
+  const [aba, setAba] = useState('dados');
   const [atual, setAtual] = useState(null); // passo aberto; vazio = o primeiro sem resposta
   const [lista, setLista] = useState(() => !!localStorage.getItem('thermalgen_lista'));
   const [adiados, setAdiados] = useState(() => new Set());
@@ -88,7 +88,7 @@ export default function EnvioZip({ id }) {
       try {
         const x = await buscarPacote(id);
         if (!vivo) return;
-        if (x.estado === 'pronto') { ultimo.current = x; if (x.podeGerar) setAba('conferir'); setR(x); setAndamento(null); return; }
+        if (x.estado === 'pronto') { ultimo.current = x; setR(x); setAndamento(null); return; }
         if (x.estado === 'erro' && !x.troca) { setFatal({ texto: x.erro }); return; }
         if (x.estado === 'erro') { setErro(x.erro); setTrocado(false); } else setAndamento(x);
         timer = setTimeout(olhar, 700);
@@ -191,6 +191,7 @@ export default function EnvioZip({ id }) {
     try {
       await trocarPacote(id, arquivo, (f) => setAndamento({ etapa: 'Enviando o zip novo', enviando: true, feito: f, total: 1 }));
       setTrocado(true);
+      setAba('dados');
       setR(null);
       setAndamento({ etapa: 'Abrindo o zip novo' });
     } catch (e) {
@@ -234,21 +235,38 @@ export default function EnvioZip({ id }) {
   const doTecnico = r.pendencias.filter((p) => p.nivel === 'falta' && (p.tecnico || /certificado_ausente/.test(p.codigo)));
   const passo = passos.find((p) => p.id === atual) || passos.find((p) => !p.pronto) || passos[0];
   const abertos = passos.filter((p) => !p.pronto).length;
-  const naConferencia = aba === 'conferir' || !passos.length;
+  const naConferencia = aba === 'dados' || !passos.length;
 
   const autoclave = r.equipamentoId === 'autoclave';
   const comPdf = r.dados.estudos.filter((e) => e.arquivo);
-  const comPressao = comPdf.filter((e) => ['p_min', 'p_max', 'p_media'].every((c) => e[c] && e[c] !== '-')).length;
   const tecnico = r.tecnico?.digitado || (r.tecnico?.lidos.length === 1 ? r.tecnico.lidos[0] : '');
   const tem = (v) => v && v !== '-' && v !== 'LXXTXXL2026-XXX';
 
+  // Só entra aqui o que tem valor e não está em dúvida.
+  const duvidosos = emDuvida(passos);
+  const dado = (tag, rotulo, extra) => !duvidosos.has(tag) && tem(r.dados[tag]) && [rotulo, extra ? extra(r.dados[tag]) : r.dados[tag], r.origens?.[tag]];
+  const comUnidade = (texto, unidade) => texto && `${texto} ${unidade}`;
+  const pessoa = (...tags) => tags.map((t) => r.dados[t]).filter(tem).join(', ');
+  const camposDe = (...tags) => CAMPOS.filter(([, t, , so]) => tags.includes(t) && (!so || so.includes(r.equipamentoId))).map(([, t, rot]) => dado(t, rot));
+  const blocos = [
+    ['Relatório e cliente', [...camposDe('numero_relatorio', 'cliente_nome', 'cliente_endereco'),
+      dado('aprovador1_nome', 'Responsável no cliente', () => pessoa('aprovador1_nome', 'aprovador1_resp', 'aprovador1_depto')),
+      dado('elaborador_nome', 'Elaboração', () => pessoa('elaborador_nome', 'elaborador_departamento')),
+      dado('revisor_ltl_nome', 'Revisão', () => pessoa('revisor_ltl_nome', 'revisor_ltl_depto'))]],
+    ['Equipamento', camposDe('equipamento_nome', 'equipamento_fabricante', 'equipamento_modelo', 'equipamento_serie', 'equipamento_tag', 'equipamento_ano', 'equipamento_local')],
+    ['Estudos', [['Quantidade', r.dados.estudos.length > 0 && `${r.dados.estudos.length} (${resumoDosEstudos(r.dados.estudos)})`], dado('data_ensaio', 'Data do ensaio'),
+      ['Temperatura', comUnidade(faixa(comPdf, 't_min', 't_max'), '°C')],
+      ...(autoclave ? [['Pressão', comUnidade(faixa(comPdf, 'p_min', 'p_max'), 'Bar')]] : []),
+      ...camposDe('f0_minimo_requerido', 'a0_temperatura_minima', 'material_lavado')]],
+    ['Condições e instrumentos', camposDe('ambiente_temperatura', 'ambiente_umidade', 'sistema_validador', 'certificado_validador', 'transdutor_pressao', 'calibracao_transdutor', ...CAMPOS.map(([, t]) => t).filter((t) => /^(indicador|integrador)_/.test(t)))],
+  ].map(([t, l]) => [t, l.filter((x) => x && x[1])]).filter(([, l]) => l.length);
+
   const irAba = (a) => { setAba(a); setAviso(''); window.scrollTo({ top: 0 }); };
-  const irPasso = (id) => { setAtual(id); setAviso(''); setAba('perguntas'); window.scrollTo({ top: 0 }); };
-  const verEstudos = () => { setAba('conferir'); setTimeout(() => document.getElementById('estudos')?.scrollIntoView({ behavior: 'smooth' })); };
+  const irPasso = (id) => { setAtual(id); setAviso(''); setAba('duvidas'); window.scrollTo({ top: 0 }); };
   const verLista = () => { setLista(!lista); localStorage.setItem('thermalgen_lista', lista ? '' : '1'); };
   const seguir = (depois = adiados, lista2 = passos) => {
     const id2 = proximoPasso(lista2, passo.id, depois);
-    if (id2) irPasso(id2); else irAba('conferir');
+    if (id2) irPasso(id2); else irAba('dados');
   };
   const deixarParaDepois = () => { const a = new Set(adiados).add(passo.id); setAdiados(a); seguir(a); };
   const simOuNao = passo && !passo.pronto && passo.nivel === 'conferir' && (!passo.perguntas || passo.confirmavel);
@@ -289,7 +307,7 @@ export default function EnvioZip({ id }) {
       {semSalvar && <Erro texto={`A última alteração ainda não foi salva. ${semSalvar}`} acao={esvaziarFila} rotulo="Salvar agora" />}
       {trocado && (
         <p role="status" className="flex items-start gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-          <CheckCircle2 size={18} className="mt-0.5 shrink-0" /> Zip trocado. O que você preencheu continua aqui, e o que mudou nos arquivos voltou para as perguntas.
+          <CheckCircle2 size={18} className="mt-0.5 shrink-0" /> Zip trocado. O que você preencheu continua aqui, e o que mudou nos arquivos voltou para as dúvidas.
         </p>
       )}
 
@@ -297,18 +315,11 @@ export default function EnvioZip({ id }) {
         <div className="min-w-0">
           <h1 className="break-words text-2xl font-bold tracking-tight text-slate-900">{[r.dados.equipamento_nome, r.dados.cliente_nome].filter(tem).join(' · ') || r.zipNome}</h1>
           <p className="mt-1 text-sm text-slate-600">{[tem(r.dados.numero_relatorio) && r.dados.numero_relatorio, tem(r.dados.equipamento_serie) && `série ${r.dados.equipamento_serie}`, `${r.dados.estudos.length} estudos`].filter(Boolean).join(', ')}</p>
-          {autoclave && comPdf.length > 0 && (
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-slate-700">
-              {comPressao === comPdf.length ? <CheckCircle2 size={16} className="text-emerald-600" /> : <AlertCircle size={16} className="text-amber-600" />}
-              Pressão lida em {comPressao} de {comPdf.length} estudos.
-              <button type="button" className="min-h-8 font-medium text-marca-700 hover:underline" onClick={verEstudos}>Ver pressão e temperatura</button>
-            </p>
-          )}
         </div>
         {passos.length > 0 && (
           <nav aria-label="Etapas" className="flex rounded-2xl bg-marca-100 p-1">
-            {[['perguntas', `Perguntas${abertos ? ` (${abertos})` : ''}`], ['conferir', 'Conferir e gerar']].map(([a, t]) => {
-              const on = (a === 'conferir') === naConferencia;
+            {[['dados', 'Dados lidos'], ['duvidas', `Dúvidas${abertos ? ` (${abertos})` : ''}`]].map(([a, t]) => {
+              const on = (a === 'dados') === naConferencia;
               return <button key={a} type="button" aria-current={on ? 'step' : undefined} onClick={() => irAba(a)} className={`min-h-11 rounded-xl px-4 text-sm font-semibold ${on ? 'bg-white text-marca-800 shadow-sm' : 'text-marca-800 hover:bg-marca-200'}`}>{t}</button>;
             })}
           </nav>
@@ -374,7 +385,7 @@ export default function EnvioZip({ id }) {
                 <div className="flex flex-wrap gap-2">
                   {passo.pronto && passo.confirmado && !passo.perguntas && <button type="button" className={secundario} onClick={() => ajustar({ desconfirmar: [passo.chave] })}>Desmarcar</button>}
                   {!passo.pronto && <button type="button" className={secundario} onClick={deixarParaDepois}>{passo.itens ? 'Seguir com o resto' : 'Deixar para depois'}</button>}
-                  {!passo.itens && <button type="button" className={`${primario} !min-h-12 !px-6 !text-base`} onClick={responderESeguir}>{passo.pronto ? (abertos ? 'Próxima' : 'Conferir e gerar') : simOuNao ? `${passo.confirmavel || 'Conferi'} e seguir`.replace('A ordem está certa e seguir', 'A ordem está certa') : 'Salvar e seguir'}</button>}
+                  {!passo.itens && <button type="button" className={`${primario} !min-h-12 !px-6 !text-base`} onClick={responderESeguir}>{passo.pronto ? (abertos ? 'Próxima' : 'Ver os dados e gerar') : simOuNao ? `${passo.confirmavel || 'Conferi'} e seguir`.replace('A ordem está certa e seguir', 'A ordem está certa') : 'Salvar e seguir'}</button>}
                 </div>
               </div>
             </section>
@@ -410,24 +421,23 @@ export default function EnvioZip({ id }) {
           )}
 
           <section aria-labelledby="t-final" className="rounded-3xl bg-white p-6 sm:p-8">
-            <h2 id="t-final" className="text-2xl font-bold text-slate-900">{abertos ? `Ainda ${abertos === 1 ? 'falta 1 resposta' : `faltam ${abertos} respostas`}` : r.podeGerar ? 'Tudo respondido. Confere?' : 'Conferindo as respostas'}</h2>
-            <p className="mt-1 text-base text-slate-700">{abertos ? 'Você já pode olhar os dados e tirar um rascunho.' : 'É isto que vai no relatório.'}</p>
-            {abertos > 0 && <button type="button" className={`${primario} mt-4`} onClick={() => { setAdiados(new Set()); irPasso(passos.find((p) => !p.pronto).id); }}>Responder o que falta</button>}
-            <dl className="mt-5 divide-y divide-marca-100">
-              {[
-                ['Cliente', r.dados.cliente_nome], ['Endereço', r.dados.cliente_endereco],
-                ['Equipamento', [r.dados.equipamento_nome, tem(r.dados.equipamento_serie) && `série ${r.dados.equipamento_serie}`].filter(tem).join(', ')],
-                ['Relatório', r.dados.numero_relatorio],
-                ['Estudos', resumoDosEstudos(r.dados.estudos)],
-                ...(autoclave ? [['Pressão', `Lida em ${comPressao} de ${comPdf.length} estudos`]] : []),
-                ['Elaboração', tem(r.dados.elaborador_nome) && [r.dados.elaborador_nome, r.dados.elaborador_departamento].filter(tem).join(', ')],
-              ].map(([k, v]) => (
-                <div key={k} className="flex flex-wrap gap-x-4 gap-y-0.5 py-3">
-                  <dt className="w-36 shrink-0 text-slate-600">{k}</dt>
-                  <dd className={`min-w-0 flex-1 break-words font-semibold ${tem(v) ? 'text-slate-900' : 'text-amber-800'}`}>{tem(v) ? v : 'Não preenchido'}</dd>
+            <h2 id="t-final" className="text-2xl font-bold text-slate-900">{abertos ? 'O que já está preenchido' : 'Tudo preenchido. Confere?'}</h2>
+            <p className="mt-1 text-base text-slate-700">{abertos ? `${abertos === 1 ? 'Ficou 1 dúvida' : `Ficaram ${abertos} dúvidas`} na outra seção.` : 'É isto que vai no relatório.'}</p>
+            <div className="mt-6 grid gap-x-10 gap-y-7 lg:grid-cols-2">
+              {blocos.map(([titulo, linhas]) => (
+                <div key={titulo} className="min-w-0">
+                  <h3 className="font-semibold text-marca-800">{titulo}</h3>
+                  <dl className="mt-1 divide-y divide-marca-100">
+                    {linhas.map(([rotulo, valor, origem]) => (
+                      <div key={rotulo} className="flex flex-wrap gap-x-4 gap-y-0.5 py-2.5">
+                        <dt className="w-40 shrink-0 text-slate-600">{rotulo}</dt>
+                        <dd className="min-w-0 flex-[1_1_12rem] break-words font-semibold text-slate-900">{valor}{origem && <span className="block text-sm font-normal text-slate-600">Fonte: {origem}</span>}</dd>
+                      </div>
+                    ))}
+                  </dl>
                 </div>
               ))}
-            </dl>
+            </div>
           </section>
 
           <Secao id="estudos" titulo={autoclave ? 'Estudos: temperatura, pressão e F0' : 'Estudos'} aberta={autoclave} resumo={`${comPdf.length} de ${r.dados.estudos.length} com PDF`}>
@@ -492,7 +502,9 @@ export default function EnvioZip({ id }) {
             </p>
             <div className="flex flex-wrap gap-2">
               {!r.podeGerar && <button type="button" className={secundario} disabled={salvando || gerando || !r.equipamentoId} onClick={() => gerar(true)}>Gerar rascunho</button>}
-              <button type="button" className={`${primario} !min-h-12 !px-6 !text-base`} disabled={salvando || gerando || !r.podeGerar} onClick={() => gerar(false)}>{velho && !gerado.rascunho ? 'Gerar de novo' : 'Gerar o relatório em Word'}</button>
+              {abertos > 0
+                ? <button type="button" className={`${primario} !min-h-12 !px-6 !text-base`} onClick={() => { setAdiados(new Set()); irPasso(passos.find((p) => !p.pronto).id); }}>{abertos === 1 ? 'Responder a dúvida' : `Responder as ${abertos} dúvidas`}</button>
+                : <button type="button" className={`${primario} !min-h-12 !px-6 !text-base`} disabled={salvando || gerando || !r.podeGerar} onClick={() => gerar(false)}>{velho && !gerado.rascunho ? 'Gerar de novo' : 'Gerar o relatório em Word'}</button>}
             </div>
           </div>
         </>

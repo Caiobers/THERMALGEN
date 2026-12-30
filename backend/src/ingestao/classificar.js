@@ -52,6 +52,14 @@ function dadosDoCertificado(t) {
   };
 }
 
+// Certificado feito para o cliente: o endereço vem perto do nome, mas o PDF
+// solta as linhas fora de ordem; guarda as vizinhas para achar o cliente depois.
+const RUA = /^(?:r\.|rua|av\.?|avenida|al\.|alameda|p[çc]a\.?|pra[çc]a|rod\.?|rodovia|estr\.?|estrada|travessa|largo)\s.*\d/i;
+function enderecosDoTexto(t) {
+  const linhas = t.split(/\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return linhas.flatMap((l, i) => (RUA.test(l) ? [{ perto: linhas.slice(Math.max(0, i - 2), i + 3).filter((x) => x !== l), endereco: l }] : [])).slice(0, 10);
+}
+
 function dadosDaOrdem(t) {
   const linhas = t.split(/\n/).map((l) => l.trim());
   const depois = (re) => {
@@ -91,7 +99,8 @@ async function classificarPdf(item) {
   if (/certifica(do|te)/i.test(liso + item.nome) && /calibra/i.test(liso + item.nome)) {
     const info = dadosDoCertificado(t);
     const doCliente = /sistema em calibra[çc][ãa]o/i.test(liso);
-    return { tipo: info.numero && !doCliente ? 'certificado_validador' : 'certificado_outro', info };
+    if (info.numero && !doCliente) return { tipo: 'certificado_validador', info };
+    return { tipo: 'certificado_outro', info: { ...info, enderecos: enderecosDoTexto(t) } };
   }
   if (/antes e depois da lavagem|efici[êe]ncia da limpeza/i.test(liso)) return { tipo: 'evidencias' };
   if (/posicionamento dos sensores/i.test(liso)) {
@@ -215,4 +224,4 @@ async function classificar(item) {
   }
 }
 
-module.exports = { compactar, classificar, ROTULOS, cargasDoAnexo, etiquetasSoltas };
+module.exports = { enderecosDoTexto, compactar, classificar, ROTULOS, cargasDoAnexo, etiquetasSoltas };

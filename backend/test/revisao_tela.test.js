@@ -44,3 +44,15 @@ test('o que só o técnico resolve não vira pergunta', async () => {
   assert.equal(idDoPasso({ codigo: 'c', chave: 'c:1', perguntas: [] }), 'c');
   assert.equal(idDoPasso({ codigo: 'c', chave: 'c:1' }), 'c:1');
 });
+
+test('dado em dúvida não aparece como lido, e a faixa junta os estudos', async () => {
+  const { emDuvida, faixa } = await import('../../frontend/src/revisao.js');
+  const passos = [
+    { pronto: false, campo: { caminho: 'manuais.cliente_endereco' } },
+    { pronto: false, perguntas: [{ caminho: ['correcoes', 'campos', 'equipamento_serie'] }, { caminho: ['correcoes', 'estudos', '3', 'data'] }] },
+    { pronto: true, campo: { caminho: 'manuais.sistema_validador' } },
+  ];
+  assert.deepEqual([...emDuvida(passos)], ['cliente_endereco', 'equipamento_serie']);
+  assert.equal(faixa([{ a: '3,02', b: '3,1' }, { a: '-', b: '-' }, { a: '2,9', b: '10,2' }], 'a', 'b'), '2,9 a 10,2');
+  assert.equal(faixa([{ a: '-' }], 'a', 'a'), '');
+});

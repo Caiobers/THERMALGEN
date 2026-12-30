@@ -10,6 +10,7 @@ const { classificarResultado } = require('../finalizar');
 const { ler, igual, limpo, TODAS } = require('./troca');
 const { fichasDe, anexosDe } = require('../arquivos');
 const { numerosDePrograma } = require('../ligacao');
+const { enderecosDoCliente } = require('./identificacao');
 const { CAMPOS } = require('../mapping');
 
 const vazio = (v) => v === null || v === undefined || ['', '-'].includes(String(v).trim());
@@ -370,7 +371,6 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo,
   }
 
   // ---------- Campos obrigatórios ----------
-  const os = doTipo('ordem_servico')[0]?.info;
   const obrig = [
     ['numero_relatorio', 'Número do relatório'], ['cliente_nome', 'Cliente'], ['cliente_endereco', 'Endereço do cliente'],
     ['equipamento_nome', 'Nome do equipamento'], ['equipamento_fabricante', 'Fabricante'], ['equipamento_modelo', 'Modelo'],
@@ -384,8 +384,14 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo,
     if (tag === 'f0_minimo_requerido' && minimosF0.size > 1) continue; // já é uma pergunta
     if (!vazio(dados[tag]) && dados[tag] !== 'LXXTXXL2026-XXX') continue;
     if (!ficha && !manuais.has(tag)) continue; // sem ficha, um aviso só já basta
-    const c = campo(`${manuais.has(tag) ? 'manuais' : 'correcoes.campos'}.${tag}`, rot, tag === 'cliente_endereco' && os?.endereco ? { sugestao: os.endereco, origem: 'Ordem de serviço (endereço fiscal)' } : {});
-    add('falta', `campo_${tag}`, 'dados', `Falta: ${rot}`, tag === 'cliente_endereco' ? 'A ficha não traz o endereço.' : 'Não está preenchido na ficha.', c);
+    const enderecos = tag === 'cliente_endereco' ? enderecosDoCliente(meta.achados?.enderecos, dados.cliente_nome) : [];
+    if (enderecos.length > 1) {
+      add('falta', 'campo_cliente_endereco', 'dados', 'Endereço do cliente: os arquivos trazem mais de um', 'Escolha qual vai no relatório ou digite outro.', { perguntas: [pergunta('manuais.cliente_endereco', enderecos)], dado: rot });
+      continue;
+    }
+    const daOrdem = tag === 'cliente_endereco' && meta.achados?.enderecos?.find((e) => e.origem === 'Ordem de serviço');
+    const c = campo(`${manuais.has(tag) ? 'manuais' : 'correcoes.campos'}.${tag}`, rot, daOrdem ? { sugestao: daOrdem.valor, origem: `Ordem de serviço de ${daOrdem.nomes[0] || 'outro cliente'}` } : {});
+    add('falta', `campo_${tag}`, 'dados', `Falta: ${rot}`, tag === 'cliente_endereco' ? (daOrdem ? `A ordem de serviço traz um endereço, mas para "${daOrdem.nomes[0] || 'cliente sem nome'}".` : 'Nenhum arquivo do zip traz o endereço.') : 'Não está preenchido na ficha.', c);
   }
   if (ficha && !dados.aprovadores?.length) add('falta', 'aprovador', 'dados', 'Falta o responsável pela aprovação no cliente', 'Não está preenchido na ficha.', campo('correcoes.campos.aprovador1_nome', 'Nome do responsável'));
 
@@ -467,7 +473,7 @@ function levantarPendencias({ meta, dados, avisos, ficha, pdfs, numeroDoArquivo,
   // ---------- Coerência geral ----------
   if (ficha) {
     // O que os arquivos dizem, sem a resposta da pessoa
-    const arq = (tag) => (vazio(original[tag]) ? dados[tag] : original[tag]);
+    const arq = (tag) => (vazio(original[tag]) || original[tag] === 'LXXTXXL2026-XXX' ? dados[tag] : original[tag]);
     const caminhoDe = (tag) => `${CAMPOS[tag]?.origem === 'manual' ? 'manuais' : 'correcoes.campos'}.${tag}`;
     const nomeDe = (tag) => ROTULOS_DIFERENCA[tag] || CAMPOS[tag]?.rotulo || tag;
     const conflitos = new Map(); // um item por campo, com todas as opções achadas

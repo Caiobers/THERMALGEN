@@ -25,6 +25,8 @@ function impressao(meta) {
   // Só entram quando existem, para não envelhecer o Word de quem usa uma ficha só.
   if (fichasDe(meta).length > 1) base.fichas = fichasDe(meta).map(hash);
   if (anexosDe(meta).length > 1) base.anexos = anexosDe(meta).map(hash);
+  // Endereço que veio do zip, e não digitado: mudou o arquivo, mudou o relatório.
+  if (!base.manuais.cliente_endereco && meta.achados?.enderecos?.length) base.enderecos = meta.achados.enderecos.map((e) => [e.nomes, e.valor]);
   const ligacoes = Object.entries(meta.escolhas?.ligacoes || {});
   if (Object.keys(meta.escolhas?.programas || {}).length) base.programas = meta.escolhas.programas;
   if (ligacoes.length) base.ligacoes = Object.fromEntries(ligacoes.map(([k, id]) => [k, hash({ id })]));

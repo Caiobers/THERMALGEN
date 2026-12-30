@@ -17,9 +17,10 @@ Precisa do Node.js 20+ instalado (https://nodejs.org).
 Em **Início**, envie o .zip do técnico (um por equipamento). O programa:
 
 1. abre o zip e reconhece cada arquivo pelo conteúdo;
-2. pergunta o que **falta** (trava o relatório final) e o que **conferir**, uma
-   coisa por vez, com o documento ao lado. **Ver a lista completa** mostra todas;
-3. gera o Word quando não sobrar nada. Antes disso, só rascunho, com
+2. mostra em **Dados lidos** o que já está preenchido, com a tabela de estudos;
+3. em **Dúvidas**, pergunta o que falta (trava o relatório final) e o que
+   conferir, uma coisa por vez, com o documento ao lado. **Ver a lista completa** mostra todas;
+4. gera o Word quando não sobrar nada. Antes disso, só rascunho, com
    `[PENDENTE]` no lugar do que falta.
 
 O zip precisa ter: ficha de ensaio (.xlsx), Anexo A (.docx), certificado do
@@ -35,8 +36,10 @@ Quando os arquivos se contradizem, a revisão mostra as opções achadas (A, B, 
 com a origem de cada uma, e um campo para digitar outro valor. O relatório final
 só sai depois da resposta. Se os arquivos mudarem, a pergunta volta.
 
-Em **Conferir e gerar** ficam o resumo, a tabela de estudos (com a pressão, na
-autoclave) e todos os campos para corrigir.
+O número do relatório e o cliente vêm da ficha. Se ela não trouxer, entram o
+número do nome do zip e o cliente da ordem de serviço. O endereço vem da ordem de
+serviço ou de um certificado de calibração feito para o mesmo cliente. Se os dois
+trouxerem endereços diferentes, vira dúvida.
 
 Os relatórios em aberto ficam em **Continue de onde parou**. Se o técnico mandar um
 zip mais completo, abra o relatório e use **Trocar o zip e manter o que preenchi**:

@@ -11,6 +11,7 @@ const { abrirZip } = require('./zip');
 const { classificar, compactar, ROTULOS } = require('./classificar');
 const { levantarPendencias, tecnicosDosPdfs } = require('./pendencias');
 const { valoresDosArquivos, acharConflitos, sinaisDeOutro, levarEscolhas, levarConfirmacoes, ler, limpo, TODAS } = require('./troca');
+const { acharIdentificacao } = require('./identificacao');
 const { fichasDe, anexosDe } = require('../arquivos');
 const { fixarGeradoAntigo, situacaoDoWord } = require('../gerado');
 
@@ -157,6 +158,7 @@ function prepararManuais(meta) {
     ...Object.fromEntries(Object.entries(digitados).filter(([, v]) => v !== '' && v !== null)),
     materiais,
   };
+  meta.achados = acharIdentificacao(meta);
   // Correção apagada na tela = volta a valer o que veio nos arquivos.
   const c = meta.ajustes?.correcoes || {};
   const preenchidos = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== '' && v !== null));
@@ -287,7 +289,10 @@ const resumoItem = (i) => ({
 async function processarEPendencias(id) {
   const meta = lerMeta(id);
   if (!meta?.pacote) throw naoEncontrado();
-  if (fixarGeradoAntigo(meta)) salvarMeta(id, meta);
+  let mudou = fixarGeradoAntigo(meta);
+  // Relatório aberto numa versão anterior ainda não tem o que foi achado fora da ficha.
+  if (!meta.achados) { meta.achados = acharIdentificacao(meta); mudou = true; }
+  if (mudou) salvarMeta(id, meta);
   const r = await processarJob(id);
   return { ...r, meta, pendencias: levantarPendencias({ meta, ...r, numeroDoArquivo }) };
 }
@@ -344,6 +349,7 @@ async function revisarSemFila(id) {
     escolhas: meta.escolhas,
     ajustes: meta.ajustes,
     dados,
+    origens: r.leitura.origens || {},
     pendencias,
     resolvidos,
     tecnico: { lidos: tecnicosDosPdfs(r.pdfs), digitado: limpo(meta.escolhas?.tecnico) },

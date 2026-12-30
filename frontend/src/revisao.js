@@ -50,7 +50,7 @@ export function documentosDoPasso(p, r) {
     }
     if (/\bpdfs?\b/.test(o)) achados.push(...[...(estudo ? [doEstudo(estudo)] : []), ...estudosCitados(origem).map(doEstudo)]);
     if (/anexo/.test(o)) achados.push(...doTipo('anexo_a'));
-    if (/certificado/.test(o)) achados.push(...doTipo('certificado_validador'));
+    if (/certificado/.test(o) && !achados.length) achados.push(...doTipo('certificado_validador'));
     if (/ordem de servico/.test(o)) achados.push(...doTipo('ordem_servico'));
     return achados.filter(Boolean);
   };
@@ -79,4 +79,19 @@ export function documentosDoPasso(p, r) {
   if (/\bficha\b/.test(t) || (p.campo && !/foto/.test(t))) fichas.forEach((i) => por(i, [], [p.campo?.valor || '']));
   if (p.campo?.sugestao) doTipo('ordem_servico').forEach((i) => por(i, [], [p.campo.sugestao]));
   return [...docs.values()];
+}
+
+// Campos que ainda estão em dúvida: aparecem nas dúvidas, não nos dados lidos.
+export function emDuvida(passos) {
+  const abertos = passos.filter((p) => !p.pronto).flatMap((p) => p.itens || [p]);
+  const partes = (c) => (Array.isArray(c) ? c : String(c || '').split('.'));
+  return new Set(abertos.flatMap((p) => [p.campo?.caminho, ...(p.perguntas || []).map((q) => q.caminho)]).filter(Boolean).map(partes).filter((c) => c[1] !== 'estudos').map((c) => c.at(-1)));
+}
+
+// "3,02" e "3,14" de vários estudos -> "3,02 a 3,14"
+export function faixa(estudos, menor, maior) {
+  const numeros = (c) => estudos.map((e) => e[c]).filter((v) => /^-?\d+(?:[.,]\d+)?$/.test(String(v ?? '').trim()))
+    .map((v) => ({ v: String(v).trim(), n: Number(String(v).replace(',', '.')) })).sort((a, b) => a.n - b.n);
+  const [a, b] = [numeros(menor)[0], numeros(maior).at(-1)];
+  return a && b ? `${a.v} a ${b.v}` : '';
 }

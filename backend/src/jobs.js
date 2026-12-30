@@ -186,6 +186,7 @@ async function processarJob(id) {
     customMapeamento: meta.mapeamento || {},
     correcoes: meta.correcoes || {},
     escolhas: meta.escolhas || {},
+    achados: meta.achados,
   });
   avisos.push(...avisosMapa);
 
