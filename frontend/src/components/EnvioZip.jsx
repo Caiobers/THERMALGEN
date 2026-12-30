@@ -10,7 +10,8 @@ const ABERTO_KEY = 'thermalgen_pacote_aberto';
 const EQUIPAMENTOS = [
   ['termodesinfectora', 'Lavadora Termodesinfectora'],
   ['ultrassonica', 'Lavadora Ultrassônica'],
-  ['autoclave', 'Autoclave'],
+  ['autoclave', 'Autoclave a vapor'],
+  ['peroxido', 'Autoclave de peróxido'],
   ['camara', 'Câmara Térmica / Estufa'],
 ];
 const TESTES = [
@@ -18,6 +19,8 @@ const TESTES = [
   ['proteina', 'Residual de proteína'],
   ['sono', 'Sono Check'],
 ];
+const TESTES_ULTRASSONICA = [...TESTES, ['gke', 'Gke Clean Record'], ['washcheck', 'Wash-Check']];
+const semTeste = (lista) => Object.fromEntries(lista.map(([k]) => [k, false]));
 const CAMPOS = [
   ['correcoes.campos', 'numero_relatorio', 'Número do relatório'],
   ['correcoes.campos', 'cliente_nome', 'Cliente'],
@@ -363,6 +366,7 @@ export default function EnvioZip() {
   const fotos = r.itens.filter((i) => i.tipo === 'foto' && !i.repetidoDe);
   const lavadora = r.equipamentoId === 'termodesinfectora';
   const limpeza = lavadora || r.equipamentoId === 'ultrassonica';
+  const listaTestes = lavadora ? TESTES : TESTES_ULTRASSONICA;
   const testes = r.ajustes?.manuais?.testes_limpeza;
   const listar = (p) => p.codigo !== 'insumos' && p.codigo !== 'testes_limpeza' && p.escolha !== 'equipamentoId';
 
@@ -443,23 +447,23 @@ export default function EnvioZip() {
           <fieldset>
             <legend className="mb-2 font-semibold text-slate-900">Testes de limpeza feitos</legend>
             <div className="flex flex-wrap gap-x-6 gap-y-2">
-              {TESTES.map(([k, n]) => (
+              {listaTestes.map(([k, n]) => (
                 <label key={k} className="flex items-center gap-2 text-sm text-slate-700">
                   <input
                     type="checkbox" className="size-4 accent-indigo-600" checked={!!testes?.[k]}
-                    onChange={(e) => ajustar({ manuais: { testes_limpeza: { soil: false, proteina: false, sono: false, ...testes, [k]: e.target.checked } } })}
+                    onChange={(e) => ajustar({ manuais: { testes_limpeza: { ...semTeste(listaTestes), ...testes, [k]: e.target.checked } } })}
                   /> {n}
                 </label>
               ))}
               <label className="flex items-center gap-2 text-sm text-slate-700">
                 <input
-                  type="checkbox" className="size-4 accent-indigo-600" checked={!!testes && !TESTES.some(([k]) => testes[k])}
-                  onChange={(e) => e.target.checked && ajustar({ manuais: { testes_limpeza: { soil: false, proteina: false, sono: false } } })}
+                  type="checkbox" className="size-4 accent-indigo-600" checked={!!testes && !listaTestes.some(([k]) => testes[k])}
+                  onChange={(e) => e.target.checked && ajustar({ manuais: { testes_limpeza: semTeste(listaTestes) } })}
                 /> Nenhum
               </label>
             </div>
           </fieldset>
-          {lavadora && (
+          {limpeza && (
             <div>
               <h2 className="mb-3 font-semibold text-slate-900">Insumos usados</h2>
               <Insumos key={r.id} pacoteId={r.id} fotos={fotos} lista={r.ajustes?.manuais?.insumos} aoSalvar={(l) => JSON.stringify(l) !== JSON.stringify(r.ajustes?.manuais?.insumos || []) && ajustar({ manuais: { insumos: l } })} />

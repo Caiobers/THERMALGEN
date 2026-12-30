@@ -412,6 +412,7 @@ app.get('/api/jobs/:id/preview-pdf', async (req, res) => {
 
     const NOMES_EQUIPAMENTOS = {
       autoclave: 'Autoclave',
+      peroxido: 'Autoclave de Peróxido',
       termodesinfectora: 'Lavadora Termodesinfectora',
       camara: 'Câmara Térmica',
       ultrassonica: 'Lavadora Ultrassônica',
@@ -439,6 +440,7 @@ app.get('/api/jobs/:id/download', (req, res) => {
     
     const NOMES_EQUIPAMENTOS = {
       autoclave: 'Autoclave',
+      peroxido: 'Autoclave de Peróxido',
       termodesinfectora: 'Lavadora Termodesinfectora',
       camara: 'Câmara Térmica',
       ultrassonica: 'Lavadora Ultrassônica',

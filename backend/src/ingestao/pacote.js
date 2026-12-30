@@ -4,15 +4,16 @@
 const fs = require('fs');
 const path = require('path');
 const { pastaDoJob, lerMeta, salvarMeta, processarJob } = require('../jobs');
-const { numeroDoEstudo, normalizar, indexarFicha, celulaDaFicha } = require('../mapping');
+const { numeroDoEstudo, normalizar, indexarFicha, celulaDaFicha, valorParaTexto } = require('../mapping');
 const { lerFicha } = require('../extratores/xlsx');
 const { abrirZip } = require('./zip');
-const { classificar, ROTULOS } = require('./classificar');
+const { classificar, compactar, ROTULOS } = require('./classificar');
 const { levantarPendencias } = require('./pendencias');
 
 const andamento = new Map(); // id -> { estado, etapa, feito, total, erro }
 
 const PADROES_EQUIPAMENTO = [
+  ['peroxido', /peroxido|sterrad|plasma/],
   ['ultrassonica', /ultrass/],
   ['termodesinfectora', /lavadora|termodesinf|termo desinf/],
   ['autoclave', /autoclave|esteriliza/],
@@ -87,6 +88,45 @@ async function detectarEquipamento(meta) {
   return { daFicha, doNome, dosEstudos, escolhido: daFicha || doNome || dosEstudos };
 }
 
+// O que a ficha diz do equipamento e do validador, para reconhecer certificados.
+async function lerIdentidade(meta) {
+  if (meta.identidade?.ficha === (meta.ficha?.id || null)) return;
+  const r = { ficha: meta.ficha?.id || null, validador: [], equipamento: [] };
+  try {
+    if (meta.ficha) {
+      const f = indexarFicha(await lerFicha(meta.ficha.caminho));
+      const cod = (c) => f.grade.find((x) => x.coluna === 1 && String(x.valor).toUpperCase() === c);
+      const valor = (codigo, celula) => {
+        const c = cod(codigo);
+        return valorParaTexto(celulaDaFicha(f, c ? `${c.aba}!C${c.linha}` : celula)?.valor);
+      };
+      const temCodigos = !!cod('EQ-001');
+      const pegar = (codigo, celula) => (temCodigos && !cod(codigo) ? '' : valor(codigo, celula));
+      const series = (t) => t.split(/[\/;,\s]+/).map(compactar).filter((x) => x.length >= 5 && /\d/.test(x));
+      r.validador = series(pegar('IN-003', 'C43'));
+      r.equipamento = [...series(pegar('EQ-004', 'C19')), ...series(pegar('EQ-005', 'C20'))];
+    }
+  } catch { /* ficha ilegível vira pendência */ }
+  meta.identidade = r;
+}
+
+// Certificado certo é o que cita o número de série do validador ou algum sensor
+// usado nos estudos. O que cita o equipamento do cliente é dele, não do validador.
+function escolherCertificados(meta) {
+  const { validador = [], equipamento = [] } = meta.identidade || {};
+  const usados = [...new Set(meta.itens.filter((i) => i.tipo === 'estatistica' && !i.repetidoDe).flatMap((i) => i.info?.sensores || []))];
+  const tem = (c, lista) => lista.some((n) => c.info.texto?.includes(n));
+  const certs = meta.itens.filter((i) => i.tipo === 'certificado_validador' && !i.repetidoDe && i.info?.numero);
+  for (const c of certs) if (tem(c, equipamento) && !tem(c, validador) && !tem(c, usados)) c.tipo = 'certificado_outro';
+  const validos = certs.filter((c) => c.tipo === 'certificado_validador');
+  const escolhido = validos.find((c) => c.id === meta.escolhas?.certificado_validador);
+  const comProva = validos.filter((c) => tem(c, validador) || tem(c, usados));
+  const unicos = new Set(validos.map((c) => c.info.numero));
+  const lista = escolhido ? [escolhido] : comProva.length ? comProva : unicos.size === 1 ? validos.slice(0, 1) : [];
+  meta.certificados = lista.map((c) => ({ id: c.id, comProva: comProva.includes(c) }));
+  return [...new Set(lista.map((c) => c.info.numero))].sort();
+}
+
 function prepararManuais(meta) {
   const cargas = meta.itens.find((i) => i.id === meta.anexoA?.id)?.info?.cargas || [];
   const doAnexo = {};
@@ -99,9 +139,8 @@ function prepararManuais(meta) {
     materiais[k] = v;
   }
 
-  const certs = meta.itens.filter((i) => i.tipo === 'certificado_validador' && !i.repetidoDe && i.info?.numero);
-  const numeros = [...new Set(certs.map((c) => c.info.numero))];
-  const cert = numeros.length === 1 ? numeros[0] : certs.find((c) => c.id === meta.escolhas?.certificado_validador)?.info.numero;
+  const numeros = escolherCertificados(meta);
+  const cert = numeros.length > 1 ? `${numeros.slice(0, -1).join(', ')} e ${numeros[numeros.length - 1]}` : numeros[0];
 
   meta.manuais = {
     ...(cert ? { certificado_validador: cert } : {}),
@@ -141,6 +180,7 @@ async function criarPacote(id, caminhoZip, zipNome) {
     escolher(meta);
     meta.equipamentoDetectado = await detectarEquipamento(meta);
     meta.equipamentoId = meta.equipamentoDetectado.escolhido;
+    await lerIdentidade(meta);
     prepararManuais(meta);
     salvarMeta(id, meta);
 
@@ -214,6 +254,7 @@ async function ajustar(id, corpo = {}) {
   if (Array.isArray(corpo.confirmar)) meta.confirmados = [...new Set([...(meta.confirmados || []), ...corpo.confirmar.map(String)])];
   if (Array.isArray(corpo.desconfirmar)) meta.confirmados = (meta.confirmados || []).filter((c) => !corpo.desconfirmar.includes(c));
   escolher(meta);
+  await lerIdentidade(meta);
   prepararManuais(meta);
   salvarMeta(id, meta);
   return revisar(id);

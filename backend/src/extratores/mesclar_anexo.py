@@ -1,4 +1,7 @@
 import sys
+import re
+import unicodedata
+import mimetypes
 import os
 import zipfile
 import urllib.parse
@@ -10,9 +13,13 @@ A_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main'
 V_NS = 'urn:schemas-microsoft-com:vml'
 O_NS = 'urn:schemas-microsoft-com:office:office'
 MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006'
-NSMAP = {'w': W_NS, 'r': R_NS, 'a': A_NS, 'v': V_NS, 'o': O_NS, 'mc': MC_NS}
+NSMAP = {'w': W_NS, 'r': R_NS, 'a': A_NS, 'v': V_NS, 'o': O_NS, 'mc': MC_NS,
+         'wp': 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'}
+MANTER = 'thermalgen-manter'  # marca provisória; sai antes de salvar
 
 def is_empty_p(elem):
+    if elem.get(MANTER):
+        return False
     if etree.QName(elem).localname != 'p':
         return False
     # Preserva se tiver quebra de página, quebra de seção ou objetos visuais
@@ -89,6 +96,126 @@ def colapsar_espacos_vazios(body):
             body.remove(p)
         except Exception:
             pass
+
+def w(nome):
+    return f'{{{W_NS}}}{nome}'
+
+def simplificar(txt):
+    txt = unicodedata.normalize('NFD', txt or '')
+    txt = ''.join(c for c in txt if not unicodedata.combining(c)).lower()
+    return re.sub(r'[^a-z0-9]+', ' ', txt).strip()
+
+def texto_visivel(elem):
+    """Texto do elemento, sem o das caixas flutuantes (as etiquetas dos sensores)."""
+    return ''.join(t.text or '' for t in elem.iter(w('t'))
+                   if not any(a.tag in (w('txbxContent'), w('drawing'), w('pict')) for a in t.iterancestors()))
+
+def marcar_paragrafo(p, nome):
+    """Liga keepNext / pageBreakBefore na posição que o Word exige."""
+    ppr = p.find(w('pPr'))
+    if ppr is None:
+        ppr = etree.Element(w('pPr'))
+        p.insert(0, ppr)
+    if ppr.find(w(nome)) is not None:
+        return
+    antes = {'pStyle', 'keepNext', 'keepLines'} if nome == 'pageBreakBefore' else {'pStyle'}
+    pos = 0
+    for i, filho in enumerate(ppr):
+        if etree.QName(filho).localname in antes:
+            pos = i + 1
+    ppr.insert(pos, etree.Element(w(nome)))
+
+def titulo_sem_numero(p):
+    """Os subtítulos do Anexo não entram no índice nem na numeração do relatório."""
+    ppr = p.find(w('pPr'))
+    if ppr is None:
+        return
+    for nome in ('pStyle', 'numPr', 'outlineLvl', 'ind'):
+        for e in ppr.findall(w(nome)):
+            ppr.remove(e)
+    for r in p.iter(w('r')):
+        rpr = r.find(w('rPr'))
+        if rpr is not None:
+            r.remove(rpr)
+        rpr = etree.Element(w('rPr'))
+        etree.SubElement(rpr, w('rFonts'), {w('ascii'): 'Arial', w('hAnsi'): 'Arial', w('cs'): 'Arial'})
+        etree.SubElement(rpr, w('b'))
+        etree.SubElement(rpr, w('sz'), {w('val'): '20'})
+        etree.SubElement(rpr, w('szCs'), {w('val'): '20'})
+        r.insert(0, rpr)
+
+def organizar_anexo(elementos):
+    """
+    No Anexo A a separação de páginas é feita com parágrafos vazios e as etiquetas
+    dos sensores são caixas flutuantes presas ao parágrafo ANTES da foto. Fora do
+    arquivo original isso desmonta: aqui cada carga começa em página nova e o
+    título, as etiquetas e a foto andam juntos.
+    """
+    capa = {'anexo a', 'posicionamento dos sensores', 'distribuicao dos sensores'}
+    while elementos and (is_empty_p(elementos[0]) or (
+            elementos[0].tag == w('p') and simplificar(texto_visivel(elementos[0])) in capa)):
+        elementos.pop(0)
+
+    tem_foto = lambda e: bool(e.xpath('.//wp:inline | .//w:pict | .//w:object', namespaces=NSMAP))
+    flutuante = lambda e: e.tag == w('p') and bool(e.xpath('.//wp:anchor', namespaces=NSMAP)) and not texto_visivel(e).strip()
+    tipos = []
+    for e in elementos:
+        t = simplificar(texto_visivel(e))
+        if is_empty_p(e):
+            tipos.append('vazio')
+        elif t.startswith('apresenta o posicionamento'):
+            tipos.append('titulo')
+        elif t.startswith('identificacao do equipamento') and e.tag == w('p'):
+            tipos.append('titulo')
+        elif re.match(r'detalhe (da )?montagem', t) and not tem_foto(e):
+            tipos.append('carga')
+        elif flutuante(e):
+            tipos.append('etiquetas')
+        elif tem_foto(e):
+            tipos.append('foto')
+        else:
+            tipos.append('texto')
+
+    saida, anterior, desde_foto = [], None, None
+    for i, (e, tipo) in enumerate(zip(elementos, tipos)):
+        if tipo == 'vazio':
+            # espaço das etiquetas que ficam abaixo da foto: não pode encolher
+            prox = next((t for t in tipos[i:] if t != 'vazio'), None)
+            if (desde_foto and prox == 'etiquetas') or desde_foto == 'etiquetas' and prox == 'texto':
+                e.set(MANTER, '1')
+                saida.append(e)
+            elif prox in ('texto', None) and saida and not is_empty_p(saida[-1]):
+                saida.append(e)
+            continue
+        if tipo in ('titulo', 'carga'):
+            if tipo == 'titulo':
+                titulo_sem_numero(e)
+            if anterior is not None and not (tipo == 'carga' and anterior == 'titulo'):
+                marcar_paragrafo(e if e.tag == w('p') else next(e.iter(w('p'))), 'pageBreakBefore')
+            desde_foto = None
+        if tipo == 'foto':
+            desde_foto = 'foto'
+            for tr in e.iter(w('tr')):
+                trpr = tr.find(w('trPr'))
+                if trpr is None:
+                    trpr = etree.Element(w('trPr'))
+                    tr.insert(1 if tr.find(w('tblPrEx')) is not None else 0, trpr)
+                if trpr.find(w('cantSplit')) is None:
+                    trpr.insert(0, etree.Element(w('cantSplit')))
+        elif desde_foto and tipo == 'etiquetas':
+            desde_foto = 'etiquetas'
+        elif tipo in ('titulo', 'carga', 'etiquetas'):
+            for p in ([e] if e.tag == w('p') else e.iter(w('p'))):
+                marcar_paragrafo(p, 'keepNext')
+        saida.append(e)
+        anterior = tipo
+
+    # texto que passava da margem da folha
+    for e in saida:
+        for ind in e.iter(w('ind')):
+            if (ind.get(w('right')) or '').startswith('-'):
+                del ind.attrib[w('right')]
+    return saida
 
 def formatar_tabela_resumo_estudos(body):
     """
@@ -270,7 +397,7 @@ def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
         while raw_elements and is_empty_p(raw_elements[-1]):
             raw_elements.pop()
 
-        elements_to_copy = raw_elements
+        elements_to_copy = organizar_anexo(raw_elements)
         importar_numeracao(rel_files, rel_rels_root, anexo_path, elements_to_copy)
         print(f'Total de elementos copiados do Anexo A: {len(elements_to_copy)}')
 
@@ -333,6 +460,11 @@ def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
             for elem in elements_to_copy:
                 rel_body.insert(insert_pos, elem)
                 insert_pos += 1
+            # a posição dos sensores abre página própria
+            titulo = next((rel_body[i] for i in range(target_idx - 1, -1, -1) if not is_empty_p(rel_body[i])), None)
+            if titulo is not None and simplificar(texto_visivel(titulo)) == 'distribuicao dos sensores':
+                marcar_paragrafo(titulo, 'keepNext')
+                marcar_paragrafo(titulo, 'pageBreakBefore')
             rel_body.remove(placeholder_elem)
         else:
             print('Aviso: Placeholder não encontrado, anexando antes da última seção.')
@@ -357,6 +489,9 @@ def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
 
     # Colapsa espaços vazios excessivos no corpo do relatório
     colapsar_espacos_vazios(rel_body)
+
+    for e in rel_body:
+        e.attrib.pop(MANTER, None)
 
     # Remove qualquer destaque/realce amarelo em cabeçalhos (ex: ref LTL)
     for fname in list(rel_files.keys()):
@@ -389,8 +524,15 @@ def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
         'gif': 'image/gif',
         'webp': 'image/webp',
         'bmp': 'image/bmp',
+        'svg': 'image/svg+xml',
+        'wdp': 'image/vnd.ms-photo',
     }
     existing_exts = {e.attrib.get('Extension', '').lower() for e in ct_root.findall(f'{{{CT_NS}}}Default')}
+    # Uma extensão sem tipo declarado faz o Word acusar arquivo corrompido.
+    for fname in rel_files:
+        ext = os.path.splitext(fname)[1].lstrip('.').lower()
+        if fname.startswith('word/media/') and ext and ext not in ext_types:
+            ext_types[ext] = mimetypes.guess_type(fname)[0] or 'application/octet-stream'
     for ext, ctype in ext_types.items():
         if ext not in existing_exts:
             etree.SubElement(ct_root, f'{{{CT_NS}}}Default', attrib={'Extension': ext, 'ContentType': ctype})

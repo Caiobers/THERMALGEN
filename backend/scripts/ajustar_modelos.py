@@ -230,6 +230,271 @@ def camara():
     m.salvar()
 
 
+def celula(modelo, txt, colunas=1, negrito=None):
+    tc = copy.deepcopy(modelo)
+    ps = tc.findall(q('p'))
+    for p in ps[1:]:
+        tc.remove(p)
+    por_texto(ps[0], txt)
+    pr = tc.find(q('tcPr'))
+    for e in pr.findall(q('gridSpan')):
+        pr.remove(e)
+    if colunas > 1:
+        g = etree.Element(q('gridSpan'))
+        g.set(q('val'), str(colunas))
+        pr.find(q('tcW')).addnext(g)
+    if negrito:
+        for rpr in tc.iter(q('rPr')):
+            if rpr.find(q('b')) is None:
+                fontes = rpr.find(q('rFonts'))
+                b = etree.Element(q('b'))
+                rpr.insert(0, b) if fontes is None else fontes.addnext(b)
+    return tc
+
+
+def quadro(base, titulo, linhas):
+    """Quadro no desenho da tabela de estatísticas do modelo (4 colunas)."""
+    t = copy.deepcopy(base)
+    trs = t.findall(q('tr'))
+    cab, val = trs[0], trs[1]
+    for tr in trs[2:]:
+        t.remove(tr)
+    cinza, branca = cab.findall(q('tc'))[1], val.findall(q('tc'))[1]
+    larguras = [int(g.get(q('w'))) for g in t.find(q('tblGrid'))]
+
+    def linha(origem, cels):
+        tr = copy.deepcopy(origem)
+        for tc in tr.findall(q('tc')):
+            tr.remove(tc)
+        for e in tr.iter(q('tblHeader')):
+            e.getparent().remove(e)
+            break
+        pos = 0
+        for modelo, txt, n in cels:
+            c = celula(modelo, txt, n)
+            c.find(q('tcPr')).find(q('tcW')).set(q('w'), str(sum(larguras[pos:pos + n])))
+            pos += n
+            tr.append(c)
+        return tr
+
+    novas = [linha(cab, [(cinza, titulo, 4)])]
+    for l in linhas:
+        if len(l) == 2:
+            novas.append(linha(val, [(branca, l[0], 1), (branca, l[1], 3)]))
+        else:
+            tipo = cinza if l[1].startswith('T. ') else branca
+            novas.append(linha(cab if tipo is cinza else val, [(tipo, x, 1) for x in l]))
+    t.remove(cab)
+    t.remove(val)
+    for n in novas:
+        t.append(n)
+    return t
+
+
+T = ('T. Mínima (ºC)', 'T. Máxima (ºC)', 'T. Média (ºC)')
+fase = lambda rot, n: (rot, '{fase%d_min}' % n, '{fase%d_max}' % n, '{fase%d_media}' % n)
+DH = 'Data / Horário '
+
+
+def aprovadores_em_lista(m):
+    """Um bloco de assinatura por responsável do cliente (o modelo só tinha um)."""
+    p = next(p for p in m.raiz.iter(q('p')) if '{aprovador1_nome}' in texto(p))
+    tr = next(a for a in p.iterancestors() if a.tag == q('tr'))
+    for o in tr.iter(q('p')):
+        for de, para in (('{aprovador1_nome}', '{nome}'), ('{aprovador1_depto}', '{depto}'), ('{aprovador1_resp}', '{resp}')):
+            if de in texto(o):
+                trocar(o, de, para)
+    primeira = next(o for o in tr.iter(q('p')) if 'Nome:' in texto(o))
+    trocar(primeira, 'Nome:', '{#aprovadores}Nome:')
+    ultima = list(tr.iter(q('p')))[-1]
+    r = etree.SubElement(ultima, q('r'))
+    etree.SubElement(r, q('t')).text = '{/aprovadores}'
+
+
+def camara_estudos():
+    """Um quadro por estudo, com os horários e os tempos de retorno."""
+    m = Modelo('modelo_camara.docx')
+    if '{#aberturas}' in texto(m.raiz):
+        return print('já ajustado: camara (estudos)')
+    marca = m.achar('{#sem_umidade}')
+    aprovadores_em_lista(m)
+
+    # 5.2: umidade só quando houver
+    u = m.achar('Umidade de exposição:')
+    m.tag_antes(u, '{#tem_umidade}', marca)
+    m.tag_depois(u, '{/tem_umidade}', marca)
+
+    # 5.3: só o que foi feito
+    dist = m.achar('Estudo de distribuição de temperatura e umidade')
+    for p, tag, txt in (
+        (dist, 'tem_estudos_24h', 'Estudo de distribuição de temperatura{#tem_umidade} e umidade{/tem_umidade} ({condicoes_24h})'),
+        (m.achar('Estudo de abertura de porta', depois=dist), 'tem_abertura_porta', None),
+        (m.achar('Estudo de queda de energia', depois=dist), 'tem_queda_energia', None),
+    ):
+        if txt:
+            por_texto(p, txt)
+        m.tag_antes(p, '{#%s}' % tag, marca)
+        m.tag_depois(p, '{/%s}' % tag, marca)
+
+    # 5.4: uma dupla máxima/mínima por faixa
+    mx, mn = m.achar('Temperatura máxima ≤'), m.achar('Temperatura mínima ≥')
+    trocar(mx, '{criterio_temp_max}', '{max}')
+    trocar(mn, '{criterio_temp_min}', '{min}')
+    m.tag_antes(mx, '{#criterios}', marca)
+    m.tag_depois(mn, '{/criterios}', marca)
+    livre = m.novo(mn, '{criterios_aceitacao_texto}')
+    fim = m.achar('{/criterios}')
+    fim.addnext(livre)
+    m.tag_antes(livre, '{^criterios}', marca)
+    m.tag_depois(livre, '{/criterios}', marca)
+    ux, un = m.achar('Umidade máxima ≤'), m.achar('Umidade mínima ≥')
+    m.tag_antes(ux, '{#tem_umidade}', marca)
+    m.tag_depois(un, '{/tem_umidade}', marca)
+
+    # 5.6: uma linha por estudo
+    resumo = next(e for e in m.corpo if e.tag == q('tbl') and '{e24_vazio_num}' in texto(e))
+    trs = resumo.findall(q('tr'))
+    for tr in trs[2:]:
+        resumo.remove(tr)
+    cels = trs[1].findall(q('tc'))
+    modelo = cels[1]
+    for tc, t in zip(cels, ('{#estudos}Estudo {numero}', '{programa}', '{tipo}', '{resultado}{/estudos}')):
+        novo = celula(modelo, t)
+        novo.find(q('tcPr')).find(q('tcW')).set(q('w'), tc.find(q('tcPr')).find(q('tcW')).get(q('w')))
+        trs[1].replace(tc, novo)
+
+    # 5.7: quadros
+    base = next(e for e in m.corpo if e.tag == q('tbl') and '{ap_fase1_min}' in texto(e))
+    blocos = (
+        ('estudos_24h', 'Estudo {numero} - {horas} horas ({condicao}) {setpoint}', [
+            (DH + 'de início do estudo', '{inicio}'),
+            (DH + 'final do estudo', '{fim}'),
+            ('Resultado',) + T,
+            ('{horas} horas', '{t_min}', '{t_max}', '{t_media}'),
+        ]),
+        ('aberturas', 'Estudo {numero} - Simulação de abertura de porta {setpoint}', [
+            (DH + 'de início do estudo', '{inicio}'),
+            (DH + 'da abertura de porta', '{abertura}'),
+            (DH + 'em que o primeiro sensor saiu dos critérios', '{primeiro_fora}'),
+            (DH + 'do fechamento de porta', '{fechamento}'),
+            (DH + 'em que o último sensor retornou aos critérios', '{ultimo_retorno}'),
+            (DH + 'final do estudo', '{fim}'),
+            ('Resultado',) + T,
+            fase('Início do estudo a abertura de porta', 1),
+            fase('Abertura ao fechamento de porta', 2),
+            fase('Equipamento estabilizado ao final do estudo', 3),
+            ('Tempo total em que todos os sensores de temperatura retornam aos critérios de aceitação após o fechamento da porta.', '{tempo_retorno}'),
+        ]),
+        ('quedas', 'Estudo {numero} - Simulação de queda de energia {setpoint}', [
+            (DH + 'de início do estudo', '{inicio}'),
+            (DH + 'da queda de energia', '{queda}'),
+            (DH + 'em que o primeiro sensor saiu dos critérios', '{primeiro_fora}'),
+            (DH + 'do restabelecimento de energia', '{restabelecimento}'),
+            (DH + 'em que o último sensor retornou aos critérios', '{ultimo_retorno}'),
+            (DH + 'final do estudo', '{fim}'),
+            ('Resultado',) + T,
+            fase('Início do estudo a queda de energia', 1),
+            fase('Queda ao restabelecimento de energia', 2),
+            fase('Equipamento estabilizado ao final do estudo', 3),
+            ('Tempo total em que todos os sensores de temperatura retornam aos critérios de aceitação após o restabelecimento da energia (se aplicável).', '{tempo_retorno}'),
+            ('Tempo total que o equipamento permaneceu dentro dos critérios de aceitação sem o fornecimento de energia.', '{tempo_sem_energia}'),
+        ]),
+    )
+    pos = marca
+    for tag, titulo, linhas in blocos:
+        abre = m.novo(marca, '{#%s}' % tag)
+        t = quadro(base, titulo, linhas)
+        vazio = etree.Element(q('p'))
+        fecha = m.novo(marca, '{/%s}' % tag)
+        for e in (abre, t, vazio, fecha):
+            pos.addnext(e)
+            pos = e
+    m.corpo.remove(base)
+    m.salvar()
+
+
+def remover_entre(m, primeiro, ultimo):
+    filhos = list(m.corpo)
+    for e in filhos[filhos.index(primeiro):filhos.index(ultimo)]:
+        if e.find('.//' + q('sectPr')) is None:
+            m.corpo.remove(e)
+
+
+def peroxido():
+    """Modelo do esterilizador por peróxido, derivado do de vapor sem o que é só de vapor."""
+    destino = os.path.join(PASTA, 'modelo_peroxido.docx')
+    if os.path.exists(destino):
+        return print('já existe: peroxido')
+    m = Modelo('modelo_autoclave.docx')
+    m.caminho = destino
+    marca = m.achar('{#programas}')
+
+    norma = m.achar('ABNT NBR ISO 17665-1')
+    remover_entre(m, m.achar('ABNT ISO/TS 17665-2'), m.achar('Métodos'))
+    por_texto(norma, '{norma};')
+    m.tag_antes(norma, '{#normas}', marca)
+    m.tag_depois(norma, '{/normas}', marca)
+    m.corpo.remove(m.achar('Tempo de secagem:'))
+
+    estanq = m.achar('Ensaio de estanqueidade', depois=m.achar('Ensaios realizados', todos=True)[-1])
+    remover_entre(m, estanq, m.achar('Estudo de temperatura (ciclo vazio)', depois=estanq))
+    for quando, fim in (('vazio', 'Estudo de temperatura (ciclo com carga)'), ('carga', 'Para atender o método')):
+        ini = m.achar('Temperatura mínima maior ou igual à de esterilização', depois=m.achar('Ensaios realizados', todos=True)[-1])
+        mx = m.achar('Temperatura máxima menor ou igual a 3ºC', depois=ini)
+        dif = m.achar('Diferença entre a temperatura', depois=mx)
+        tempo = m.achar('O tempo de exposição (esterilização)', depois=dif)
+        por_texto(ini, 'Temperatura mínima maior ou igual a {criterio_%s_min} durante a exposição;' % quando)
+        por_texto(mx, 'Temperatura máxima menor ou igual a {criterio_%s_max} durante a exposição;' % quando)
+        m.corpo.remove(dif)
+        por_texto(tempo, 'O tempo de exposição não deve ser inferior a {criterio_tempo}.')
+        m.tag_antes(tempo, '{#tem_criterio_tempo}', marca)
+        m.tag_depois(tempo, '{/tem_criterio_tempo}', marca)
+    remover_entre(m, m.achar('Para atender o método'), m.achar('Abaixo são descritas as informações do indicador'))
+    transdutor = m.achar('Transdutor de pressão')
+    m.corpo.remove(m.achar('Certificado:', depois=transdutor))
+    m.corpo.remove(transdutor)
+
+    # estatística: sem pressão e sem letalidade
+    ini, fim = m.achar('{#tem_f0}'), m.achar('{/tem_f0}')
+    filhos = list(m.corpo)
+    for e in filhos[filhos.index(ini):filhos.index(fim) + 1]:
+        m.corpo.remove(e)
+    tbl = next(e for e in m.corpo if e.tag == q('tbl') and '{p_min}' in texto(e))
+    for tr in tbl.findall(q('tr')):
+        if 'P. Mínima' in texto(tr) or '{p_min}' in texto(tr):
+            tbl.remove(tr)
+    m.salvar()
+
+
+def ultrassonica_insumos():
+    """Insumos e testes de limpeza variam: viram lista e escolha, como na lavadora."""
+    m = Modelo('modelo_ultrassonica.docx')
+    if '{#insumos}' in texto(m.raiz):
+        return print('já ajustado: ultrassonica (insumos)')
+    marca = m.achar('{#estudos}')
+    titulo = m.achar('Ensaios realizados', todos=True)[-1]
+    testes = [('soil', 'Teste de eficiência da limpeza com Soil'), ('proteina', 'Teste de residual de proteína'),
+              ('sono', 'Teste de eficiência da limpeza com Sono'), ('gke', 'Teste de eficiência da limpeza com Gke'),
+              ('washcheck', 'Teste de eficiência da limpeza com Wash')]
+    ps = [m.achar(t, depois=titulo) for _, t in testes] + [m.achar('Estudo de temperatura (ciclo vazio)', depois=titulo)]
+    for (tag, _), ini, prox in zip(testes, ps, ps[1:]):
+        m.tag_antes(ini, '{#teste_%s}' % tag, marca)
+        m.tag_antes(prox, '{/teste_%s}' % tag, marca)
+
+    nome = m.achar('Soil Test', depois=ps[-1])
+    cert = m.achar('Certificados de Calibração', depois=nome)
+    fab, lote, val = (m.achar(x, depois=nome) for x in ('Fabricante:', 'Lote:', 'Validade:'))
+    for p, t in ((nome, '{insumo_nome}'), (fab, 'Fabricante: {insumo_fabricante}'), (lote, 'Lote: {insumo_lote}'), (val, 'Validade: {insumo_validade}')):
+        por_texto(p, t)
+    filhos = list(m.corpo)
+    for e in filhos[filhos.index(val) + 1:filhos.index(cert)]:
+        if e.find('.//' + q('sectPr')) is None:
+            m.corpo.remove(e)
+    m.tag_antes(nome, '{#insumos}', marca)
+    m.tag_depois(val, '{/insumos}', marca)
+    m.salvar()
+
+
 def ultrassonica():
     m = Modelo('modelo_ultrassonica.docx')
     if '{conclusao}' in texto(m.raiz):
@@ -245,4 +510,7 @@ if __name__ == '__main__':
     lavadora()
     autoclave()
     camara()
+    camara_estudos()
     ultrassonica()
+    ultrassonica_insumos()
+    peroxido()

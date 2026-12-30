@@ -34,6 +34,10 @@ async function textoInicial(caminho, paginas = 2) {
 
 const semEspaco = (t) => t.replace(/\s+/g, ' ');
 
+// Texto sem espaço nem pontuação: serve para procurar números de série, que no
+// PDF saem soltos, longe do rótulo.
+const compactar = (t) => String(t ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
 function dadosDoCertificado(t) {
   const p = (re) => (t.match(re) || [])[1]?.trim() || null;
   const numero = p(/N[º°o]\s*(\d{8}\s*-\s*\d+)/)?.replace(/\s/g, '') || null;
@@ -43,6 +47,7 @@ function dadosDoCertificado(t) {
     data: m ? `${m[1]}/${m[2]}/${m[3]}` : null,
     modelo: p(/Modelo:\s*([^\n]+)/),
     fabricante: p(/Fabricante:\s*([^\n]+)/),
+    texto: compactar(t),
     identificacao: p(/Identifica[çc][ãa]o:\s*([^\n]+)/),
   };
 }
@@ -112,6 +117,7 @@ async function estudo(item, tipoFixo, software) {
     info: {
       software,
       ensaio: r.ensaio,
+      sensores: r.valsuite?.sensores || [],
       paginas: r.paginas,
       temEstatistica,
       temGrafico: tipo === 'grafico' || r.linhasTexto.some((l) => /^Gr[áa]fico$/i.test(l)),
@@ -153,9 +159,14 @@ function classificarDocx(item) {
   if (!xml) return { tipo: 'desconhecido', motivo: 'Documento Word sem conteúdo.' };
   const t = semEspaco(textoXml(xml));
   const n = normalizar(t);
-  if (/relatorio de (re)?qualificacao/.test(n) || (/conclusao/.test(n) && /resumo dos resultados/.test(n))) return { tipo: 'relatorio_final' };
+  if (/relatorio de (re)?qualificacao/.test(n) || (/conclusao/.test(n) && /resumo dos resultados/.test(n))) {
+    const emBranco = (t.match(/\[\s*preencher/gi) || []).length >= 3;
+    return emBranco
+      ? { tipo: 'desconhecido', motivo: 'Modelo de relatório em branco. Não é usado.' }
+      : { tipo: 'relatorio_final' };
+  }
   if (/posicionamento dos sensores/.test(n) || /detalhe (da )?montagem da carga/.test(n)) {
-    return { tipo: 'anexo_a', info: { cargas: cargasDoAnexo(xml), imagens: Object.keys(zip.files).filter((f) => /^word\/media\/./.test(f)).length } };
+    return { tipo: 'anexo_a', info: { cargas: cargasDoAnexo(xml), temVazio: /sensores nos estudos (em|de) camara vazi/.test(n), imagens: Object.keys(zip.files).filter((f) => /^word\/media\/./.test(f)).length } };
   }
   if (/antes e depois da lavagem|eficiencia da limpeza/.test(n) || /evid[eê]ncia/i.test(item.nome)) return { tipo: 'evidencias' };
   if (/anexo\s*a\b/i.test(item.nome)) return { tipo: 'anexo_a', info: { cargas: [], imagens: 0 } };
@@ -187,4 +198,4 @@ async function classificar(item) {
   }
 }
 
-module.exports = { classificar, ROTULOS, cargasDoAnexo };
+module.exports = { compactar, classificar, ROTULOS, cargasDoAnexo };

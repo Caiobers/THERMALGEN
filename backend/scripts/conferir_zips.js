@@ -57,6 +57,8 @@ function comparar(meta, dados) {
     const lidos = [e.t_min, e.t_max, e.t_media, e.p_min, e.p_max, e.p_media, e.f0,
       ...(e.fases?.length > 1 ? e.fases.flatMap((f) => [f.min, f.max, f.media, f.fase_t_min, f.fase_t_max, f.fase_t_media]) : [])];
     const fora = [...new Set(lidos.map(num).filter((n) => n && !numeros.has(n)))];
+    // número do pronto que não aparece no que foi lido, tirando o próprio nº do estudo
+    if ([e.t_min, e.t_max, e.t_media].some((v) => !num(v)) && numeros.size > 2) difs.push(`estudo ${e.numero}: sem temperatura lida | relatório: ${[...numeros].join(' ')}`);
     if (fora.length) difs.push(`estudo ${e.numero}: li ${fora.join('; ')} | relatório: ${[...numeros].join(' ')}`);
   }
   return difs.length ? difs : [`${dados.estudos.length} estudos iguais ao relatório pronto`];

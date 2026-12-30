@@ -22,6 +22,17 @@
 //    padrao: 'ABC'        -> usado quando o valor vem vazio / sem ficha
 // =============================================================================
 
+// "20,0°C" já vem com a unidade; 0,575 é 57,5 % (célula em formato de porcentagem).
+function temperaturaAmbiente(v) {
+  return /[°º]\s*C/i.test(v) ? v : `${v} °C`;
+}
+function umidadeAmbiente(v) {
+  if (/%/.test(v)) return v;
+  const n = Number(String(v).replace(',', '.'));
+  if (n > 0 && n <= 1) return `${(n * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} % UR`;
+  return `${v} % UR`;
+}
+
 const CAMPOS = {
   // ---- Cabeçalho e página 1 --------------------------------------------------
   numero_relatorio: {
@@ -53,8 +64,8 @@ const CAMPOS = {
   revisor_ltl_resp:             { origem: 'manual', rotulo: 'Revisor LTL - Responsabilidade', padrao: 'Revisão' },
 
   // ---- 5.1 Condições ambientais ------------------------------------------------
-  ambiente_temperatura: { origem: 'xlsx', celula: 'C24', rotuloEsperado: 'Temperatura ambiente (°C)', sufixo: ' °C' },
-  ambiente_umidade:     { origem: 'xlsx', celula: 'C25', rotuloEsperado: 'Umidade relativa (%)', sufixo: ' % UR' },
+  ambiente_temperatura: { origem: 'xlsx', celula: 'C24', rotuloEsperado: 'Temperatura ambiente (°C)', tratar: temperaturaAmbiente },
+  ambiente_umidade:     { origem: 'xlsx', celula: 'C25', rotuloEsperado: 'Umidade relativa (%)', tratar: umidadeAmbiente },
 
   // ---- Responsáveis pelo Cliente (Linhas 12 a 14) -----------------------------
   aprovador1_nome: { origem: 'xlsx', celula: 'A12' },
@@ -135,12 +146,14 @@ const TABELAS = {
     colunas: { nome: 'A', temperatura: 'C', tempo_exposicao: 'D', tempo_secagem: 'E' },
     // Texto colado depois do valor. Ex.: tempo_exposicao: ' min'
     sufixos: {},
+    fim: /^criterios de aceitacao/,
   },
   // Resultado dos estudos -> alimenta 5.5 Resumo e as tabelas por estudo
   estudos: {
     cabecalho: 'N° do Estudo',
     colunas: { numero: 'A', programa: 'B', data: 'C', tipo: 'D', resultado: 'E' },
     sufixos: {},
+    fim: /^comentarios/,
   },
 };
 
@@ -164,6 +177,9 @@ const ESTUDOS = {
 // =============================================================================
 const { estatisticasExposicao } = require('./estatisticas');
 const { prepararParaTemplate } = require('./finalizar');
+const { acharPrograma } = require('./programas');
+const { montarPeroxido } = require('./peroxido');
+const { montarCamara } = require('./camara');
 
 const hojeBR = () => new Date().toLocaleDateString('pt-BR');
 
@@ -180,45 +196,9 @@ function letraParaNumero(letra) {
   return letra.toUpperCase().split('').reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
 }
 
-function formatar(numero, casas = ESTUDOS.casasDecimais) {
+function formatar(numero, casas = ESTUDOS.casasDecimais, maximo = Math.max(casas, 3)) {
   if (numero === null || numero === undefined || Number.isNaN(numero)) return '';
-  return Number(numero).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: Math.max(casas, 3) });
-}
-
-function formatarIntervalo(intervaloStr) {
-  if (!intervaloStr) return '';
-  const m = intervaloStr.match(/(?:(\d+)\.)?(\d{1,2}):(\d{2}):(\d{2})/);
-  if (!m) return intervaloStr;
-  const dias = m[1] ? parseInt(m[1], 10) : 0;
-  const horas = parseInt(m[2], 10);
-  const minutos = parseInt(m[3], 10);
-  const segundos = parseInt(m[4], 10);
-
-  const partes = [];
-  if (dias > 0) partes.push(`${dias} dia${dias > 1 ? 's' : ''}`);
-  if (horas > 0) partes.push(`${horas} hora${horas > 1 ? 's' : ''}`);
-  if (minutos > 0) partes.push(`${minutos} minuto${minutos > 1 ? 's' : ''}`);
-  if (segundos > 0) partes.push(`${segundos} segundo${segundos > 1 ? 's' : ''}`);
-
-  if (partes.length === 0) return '0 segundos';
-  if (partes.length === 1) return partes[0];
-  return partes.slice(0, -1).join(', ') + ' e ' + partes[partes.length - 1];
-}
-
-function formatarDataHoraValSuite(dataHoraStr) {
-  if (!dataHoraStr) return '';
-  const m = dataHoraStr.match(/(\d{2}\/\d{2}\/\d{4})\s+(\d{2}):(\d{2}):(\d{2})/);
-  if (!m) return dataHoraStr;
-  return `${m[1]} - ${m[2]}h${m[3]}min${m[4]}s`;
-}
-
-function acharMarcador(marcadores, regexOuTermo) {
-  if (!marcadores) return null;
-  const reg = typeof regexOuTermo === 'string' ? new RegExp(regexOuTermo, 'i') : regexOuTermo;
-  for (const [k, v] of Object.entries(marcadores)) {
-    if (reg.test(k)) return v;
-  }
-  return null;
+  return Number(numero).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: maximo });
 }
 
 // Valor do Excel -> texto. Inteiros sem separador de milhar (nº de série, ano).
@@ -312,6 +292,7 @@ function lerTabela(ficha, def, nome, avisos) {
   for (let l = cab.linha + 1; ; l++) {
     const primeira = ficha.grade.find((c) => c.aba === cab.aba && c.linha === l && c.coluna === 1);
     if (!primeira) break; // coluna A vazia = acabou a tabela
+    if (def.fim?.test(normalizar(primeira.valor))) break; // já é o título do bloco seguinte
     const item = {};
     for (const [campo, letra] of Object.entries(def.colunas)) {
       const c = ficha.grade.find((x) => x.aba === cab.aba && x.linha === l && x.coluna === letraParaNumero(letra));
@@ -323,6 +304,15 @@ function lerTabela(ficha, def, nome, avisos) {
     linhas.push(item);
   }
   return linhas;
+}
+
+// O formulário vem numerado de 1 a 50 e às vezes sobra linha de um ensaio
+// anterior. Vale a linha com programa ou dentro da "Quantidade de Estudos".
+function separarEstudos(linhas, quantidade) {
+  const preenchida = (e) => e.programa || e.data || e.tipo || e.resultado;
+  const comPrograma = linhas.some((e) => e.programa);
+  const vale = (e) => preenchida(e) && (e.programa || !comPrograma || (quantidade && Number(e.numero) <= quantidade));
+  return { validas: linhas.filter(vale), sobras: linhas.filter((e) => preenchida(e) && !vale(e)) };
 }
 
 function detectarFormatoFicha(ficha) {
@@ -349,10 +339,10 @@ function extrairDadosFichaCodigos(ficha) {
 
   // 1. Campos cadastrais
   let ambTemp = get('EN-001');
-  if (ambTemp && !ambTemp.includes('°C') && !ambTemp.includes('ºC')) ambTemp += ' °C';
+  if (ambTemp) ambTemp = temperaturaAmbiente(ambTemp);
 
   let ambUmid = get('EN-002');
-  if (ambUmid && !ambUmid.includes('%')) ambUmid += ' % UR';
+  if (ambUmid) ambUmid = umidadeAmbiente(ambUmid);
 
   const campos = {
     numero_relatorio: get('ID-001'),
@@ -377,7 +367,7 @@ function extrairDadosFichaCodigos(ficha) {
     equipamento_modelo: get('EQ-003'),
     equipamento_serie: get('EQ-004'),
     equipamento_tag: get('EQ-005'),
-    equipamento_ano: get('EQ-006') === 'N/C' ? '-' : get('EQ-006'),
+    equipamento_ano: get('EQ-006'),
     equipamento_local: get('EQ-007'),
 
     // Condições ambientais
@@ -386,7 +376,7 @@ function extrairDadosFichaCodigos(ficha) {
 
     // Validador / Instrumentos
     calibracao_validador: get('IN-003') ? `${get('IN-001')} ${get('IN-002')} - N.S: ${get('IN-003')}`.trim() : '',
-    calibracao_transdutor: get('IN-004'),
+    transdutor_pressao: get('IN-004'),
     sistema_validador: [get('IN-001'), get('IN-002')].filter(Boolean).join(' / '),
 
     // Comentários
@@ -518,11 +508,12 @@ function resolverCampo(tag, regra, ctx, avisos) {
   }
   if (valor === '' && regra.padrao !== undefined) return regra.padrao;
   if (valor !== '' && regra.sufixo) valor += regra.sufixo;
+  if (valor !== '' && regra.tratar) valor = regra.tratar(valor);
   return valor;
 }
 
 // ---- Estudos (ficha + PDFs) -------------------------------------------------
-const NOME_FASE_PRINCIPAL = { termodesinfectora: 'Desinfecção', ultrassonica: 'Lavagem', autoclave: 'Esterilização' };
+const NOME_FASE_PRINCIPAL = { termodesinfectora: 'Desinfecção', ultrassonica: 'Lavagem', autoclave: 'Esterilização', peroxido: 'Exposição' };
 
 function descobrirTipoPeloNome(nome) {
   const n = normalizar(nome);
@@ -530,14 +521,11 @@ function descobrirTipoPeloNome(nome) {
   return r ? r.tipo : ESTUDOS.tipoPadrao;
 }
 
-// Número do estudo: primeiro o nome interno gravado pelo software ("09_Termo 02...")
-// e, na falta dele, o nome do arquivo.
+// Número do estudo: o nome do arquivo e, na falta dele, o nome interno gravado
+// pelo software ("09_Termo 02..."), que às vezes fica do ensaio anterior.
+const numeroNoNome = (nome) => String(nome || '').match(/^\s*(?:estudo\s*)?0*(\d{1,3})\s*[°ºª]?\s*(?=[_\-.\s])/i)?.[1] || null;
 function numeroDoEstudo(pdf) {
-  for (const nome of [pdf?.ensaio?.nome, pdf?.nome]) {
-    const m = String(nome || '').match(/^\s*(?:estudo\s*)?0*(\d{1,3})\s*[°ºª]?\s*(?=[_\-.\s])/i);
-    if (m) return m[1];
-  }
-  return null;
+  return numeroNoNome(pdf?.nome) || numeroNoNome(pdf?.ensaio?.nome);
 }
 
 // Liga cada PDF ao estudo de mesmo número. Só volta para a ordem de envio quando
@@ -585,7 +573,7 @@ function montarEstudos(tabelas, pdfs, avisos, equipamentoId) {
     if (pdf) {
       let tempSetPoint = ESTUDOS.temperaturaExposicao;
       if (base.programa && tabelas.programas) {
-        const prog = tabelas.programas.find((p) => normalizar(p.nome) === normalizar(base.programa));
+        const prog = acharPrograma(base.programa, tabelas.programas, (p) => p.nome);
         if (prog && prog.temperatura) {
           const match = String(prog.temperatura).match(/\d+/);
           if (match) tempSetPoint = Number(match[0]);
@@ -665,7 +653,7 @@ function montarEstudos(tabelas, pdfs, avisos, equipamentoId) {
     }
 
     // Lethality (F0/A0) não se aplica a Câmaras nem Lavadora Ultrassônica
-    if (equipamentoId === 'camara' || equipamentoId === 'ultrassonica') {
+    if (['camara', 'ultrassonica', 'peroxido'].includes(equipamentoId)) {
       item.f0 = '-';
       item.tem_f0 = false;
       item.sem_f0 = true;
@@ -673,9 +661,9 @@ function montarEstudos(tabelas, pdfs, avisos, equipamentoId) {
 
     // Campos de pressão são exclusivos da Autoclave (não aplicáveis para Lavadora nem Câmara)
     if (equipamentoId === 'autoclave') {
-      item.p_min = formatar(est?.pressao?.min, 2) || '-';
-      item.p_max = formatar(est?.pressao?.max, 2) || '-';
-      item.p_media = formatar(est?.pressao?.media, 2) || '-';
+      item.p_min = formatar(est?.pressao?.min, 2, 4) || '-';
+      item.p_max = formatar(est?.pressao?.max, 2, 4) || '-';
+      item.p_media = formatar(est?.pressao?.media, 2, 4) || '-';
     }
 
     lista.push(item);
@@ -707,12 +695,12 @@ function duracaoPorExtenso(valor) {
 // Material lavado em cada programa: o que a pessoa digitou ou, no ValSuite, a
 // descrição da carga que o técnico escreveu no ensaio ("Carga Instrumental").
 function materialDoPrograma(nome, tabelas, pdfs, manuais) {
-  const chave = Object.keys(manuais?.materiais || {}).find((k) => normalizar(k) === normalizar(nome) && manuais.materiais[k]);
+  const chave = acharPrograma(nome, Object.keys(manuais?.materiais || {}).filter((k) => manuais.materiais[k]));
   const digitado = (chave && manuais.materiais[chave]) || manuais?.material_lavado;
   if (digitado) return digitado;
   const achados = [];
   tabelas.estudos.forEach((e, i) => {
-    if (normalizar(e.programa) !== normalizar(nome)) return;
+    if (acharPrograma(e.programa, tabelas.programas, (p) => p.nome)?.nome !== nome) return;
     const daFicha = String(e.tipo || '').match(/^carga\s+(.+)$/i);
     const doPdf = String(pdfs[i]?.ensaio?.produto || '').match(/(?:^|\|)\s*(?:com\s+)?carga\s+([^|]+)$/i);
     const m = (daFicha || doPdf)?.[1]?.trim();
@@ -726,6 +714,7 @@ function materialDoPrograma(nome, tabelas, pdfs, manuais) {
 const CAMPOS_FORA = {
   termodesinfectora: /^(calibracao_|indicador_micro_|integrador_quimico_|criterios_aceitacao_texto$|material_lavado$|soil_test_|sono_check_|transdutor_pressao$|f0_minimo)/,
   autoclave: /^(calibracao_validador$|calibracao_sensores$|indicador_limpeza|detergente_|criterios_aceitacao_texto$|material_lavado$|soil_test_|sono_check_|a0_temperatura)/,
+  peroxido: /^(calibracao_|indicador_limpeza|detergente_|criterios_aceitacao_texto$|material_lavado$|soil_test_|sono_check_|transdutor_pressao$|f0_minimo|a0_temperatura)/,
   camara: /^(calibracao_|indicador_|integrador_|detergente_|material_lavado$|soil_test_|sono_check_|transdutor_pressao$|f0_minimo|a0_temperatura)/,
   ultrassonica: /^(calibracao_|indicador_micro_|integrador_quimico_|indicador_limpeza|detergente_multi_|criterios_aceitacao_texto$|transdutor_pressao$|f0_minimo|a0_temperatura)/,
 };
@@ -747,7 +736,10 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
       tabelas.estudos = dadosFichaCodigos.estudos;
     } else {
       tabelas.programas = lerTabela(fichaIdx, TABELAS.programas, 'programas', avisos);
-      tabelas.estudos = lerTabela(fichaIdx, TABELAS.estudos, 'estudos', avisos);
+      const qtd = Number(valorParaTexto(celulaDaFicha(fichaIdx, 'C46')?.valor)) || null;
+      const { validas, sobras } = separarEstudos(lerTabela(fichaIdx, TABELAS.estudos, 'estudos', avisos), qtd);
+      tabelas.estudos = validas;
+      if (sobras.length) avisos.push(`Linhas da ficha fora do ensaio: ${sobras.map((e) => e.numero).join(', ')} (sem programa e além da quantidade de estudos).`);
     }
   }
 
@@ -847,6 +839,13 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
     }
   }
 
+  // F0 mínimo: o que o ValSuite usou no "Relatório de validação"
+  if (equipamentoId === 'autoclave' && !dados.f0_minimo_requerido) {
+    const minimos = [...new Set(pdfs.map((p) => p.estatisticasGlobais?.letalidadeDetalhe).filter((d) => d?.tipo === 'F0' && d.minimoExigido).map((d) => d.minimoExigido))];
+    if (minimos.length === 1) dados.f0_minimo_requerido = formatar(minimos[0]);
+    else if (minimos.length) avisos.push(`F0 mínimo: os PDFs usam valores diferentes (${minimos.map((m) => formatar(m)).join('; ')} minutos).`);
+  }
+
   // Estudos
   const estudos = montarEstudos(tabelas, pdfs, avisos, equipamentoId);
   const tipoIs = (e, t) => normalizar(e.tipo) === t;
@@ -887,13 +886,8 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
 
     // 2. Material, validador e insumos: o que não foi informado fica em branco e
     // vira pendência. Nunca preencher lote, validade ou certificado por padrão.
-    dados.material_lavado = manuais.material_lavado || dados.material_lavado || '';
-    for (const c of ['soil_test', 'sono_check', 'detergente_enzimatico']) {
-      if (!['fabricante', 'lote', 'validade'].every((k) => dados[`${c}_${k}`])) {
-        avisos.push(`Insumo "${c.replace(/_/g, ' ')}": falta fabricante, lote ou validade.`);
-      }
-    }
-
+    const doAnexo = [...new Set(Object.values(manuais.materiais || {}).filter(Boolean))].join(' / ');
+    dados.material_lavado = manuais.material_lavado || dados.material_lavado || doAnexo;
     // 5. Ajuste no tipo dos estudos com Carga (ex: "Carga Mista")
     if (dados.estudos && dados.material_lavado) {
       dados.estudos.forEach((e) => {
@@ -904,235 +898,12 @@ function montarDados({ ficha, pdfs, manuais = {}, equipamentoId, customMapeament
     }
   }
 
-  // Ajustes e estruturação específicos para CÂMARAS
-  if (equipamentoId === 'camara') {
-    // 1. Programação do equipamento qualificado
-    const nomesProg = tabelas.programas.map((p) => p.nome).filter((n) => n && n !== 'N/C');
-    dados.programa_nome = nomesProg.length ? nomesProg.join(' / ') : 'N/A';
-
-    const tempsProg = tabelas.programas.map((p) => p.temperatura).filter(Boolean);
-    dados.programa_temperatura = tempsProg.length ? tempsProg.join(' / ') : '-';
-
-    dados.programa_tempo_exposicao = tabelas.programas[0]?.tempo_exposicao || '24 horas';
-
-    dados.programa_umidade = '-';
-
-    // 2. Critérios de aceitação
-    const celCrit = celulaDaFicha(fichaIdx, 'C39');
-    const critRaw = celCrit?.valor ? valorParaTexto(celCrit.valor) : '';
-    if (/140.*160.*170.*190/i.test(critRaw)) {
-      dados.criterios_aceitacao_texto =
-        'Temperatura máxima ≤ 160,0°C\nTemperatura mínima ≥ 140,0°C\n\nTemperatura máxima ≤ 190,0°C\nTemperatura mínima ≥ 170,0°C';
-      dados.criterio_temp_max = '160,0°C / 190,0°C';
-      dados.criterio_temp_min = '140,0°C / 170,0°C';
-      dados.criterio_umid_max = 'N/A';
-      dados.criterio_umid_min = 'N/A';
-    } else if (critRaw) {
-      dados.criterios_aceitacao_texto = critRaw;
-      dados.criterio_temp_max = critRaw;
-      dados.criterio_temp_min = critRaw;
-      dados.criterio_umid_max = 'N/A';
-      dados.criterio_umid_min = 'N/A';
-    } else {
-      dados.criterios_aceitacao_texto = '-';
-      dados.criterio_temp_max = '-';
-      dados.criterio_temp_min = '-';
-      dados.criterio_umid_max = 'N/A';
-      dados.criterio_umid_min = 'N/A';
-    }
-
-    // 4. Montar estudos 24h, abertura de porta e queda de energia
-    dados.estudos_24h = [];
-    dados.tem_abertura_porta = false;
-    dados.tem_queda_energia = false;
-
-    let setpointPadrao = '180°C';
-
-    dados.estudos.forEach((estudoLinha, idx) => {
-      const pdf = pdfs.find((p) => p.nome === estudoLinha.arquivo);
-      if (!pdf) return;
-      const v = pdf.valsuite;
-      const secNome = v?.secaoTexto || pdf.nome || '';
-      const baseEst = tabelas.estudos.find((t) => t.numero === estudoLinha.numero) || {};
-
-      const mSp = secNome.match(/(\d+)\s*°?C/i);
-      const setpointAtual = mSp ? `${mSp[1]}°C` : (tempsProg[idx] || setpointPadrao);
-      if (mSp) setpointPadrao = `${mSp[1]}°C`;
-
-      if (/abertura/i.test(secNome)) {
-        dados.tem_abertura_porta = true;
-        dados.ap_num = `Estudo ${estudoLinha.numero}`;
-        dados.ap_res = estudoLinha.resultado || '';
-        dados.ap_setpoint = setpointAtual;
-        dados.ap_inicio = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /in[íi]cio/i)?.dataHora || v?.dataInicio);
-        dados.ap_abertura = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /abertura/i)?.dataHora);
-        dados.ap_primeiro_fora = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /primeiro.*sair|1[ºo].*sair/i)?.dataHora);
-        dados.ap_fechamento = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /fechamento/i)?.dataHora);
-        dados.ap_ultimo_retorno = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /[úu]ltimo.*retorn/i)?.dataHora);
-        dados.ap_fim = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /fim|final/i)?.dataHora || v?.dataFim);
-
-        const sub1 = v?.subSecoes?.find((s) => /in[íi]cio.*abertura/i.test(s.nome)) || v?.subSecoes?.[0];
-        const sub2 = v?.subSecoes?.find((s) => /abertura.*fechamento/i.test(s.nome)) || v?.subSecoes?.[1];
-        const sub3 = v?.subSecoes?.find((s) => /estabilizado/i.test(s.nome)) || v?.subSecoes?.[2];
-
-        dados.ap_fase1_min = formatar(sub1?.min);
-        dados.ap_fase1_max = formatar(sub1?.max);
-        dados.ap_fase1_media = formatar(sub1?.media);
-
-        dados.ap_fase2_min = formatar(sub2?.min);
-        dados.ap_fase2_max = formatar(sub2?.max);
-        dados.ap_fase2_media = formatar(sub2?.media);
-
-        dados.ap_fase3_min = formatar(sub3?.min);
-        dados.ap_fase3_max = formatar(sub3?.max);
-        dados.ap_fase3_media = formatar(sub3?.media);
-
-        dados.ap_tempo_retorno = formatarIntervalo(acharMarcador(v?.marcadores, /[úu]ltimo.*retorn/i)?.intervalo);
-
-        if (dados.estudos[idx]) {
-          dados.estudos[idx].programa = `Simulação de abertura de porta (${setpointAtual})`;
-          if (!dados.estudos[idx].tipo) dados.estudos[idx].tipo = baseEst.tipo || 'Carga vidrarias';
-        }
-      } else if (/queda/i.test(secNome)) {
-        dados.tem_queda_energia = true;
-        dados.qe_num = `Estudo ${estudoLinha.numero}`;
-        dados.qe_res = estudoLinha.resultado || '';
-        dados.qe_setpoint = setpointAtual;
-        dados.qe_inicio = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /in[íi]cio/i)?.dataHora || v?.dataInicio);
-        dados.qe_queda = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /queda/i)?.dataHora);
-        dados.qe_primeiro_fora = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /primeiro.*sair|1[ºo].*sair/i)?.dataHora);
-        dados.qe_restabelecimento = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /restabelecimento/i)?.dataHora);
-        dados.qe_ultimo_retorno = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /[úu]ltimo.*retorn/i)?.dataHora);
-        dados.qe_fim = formatarDataHoraValSuite(acharMarcador(v?.marcadores, /fim|final/i)?.dataHora || v?.dataFim);
-
-        const sub1 = v?.subSecoes?.find((s) => /in[íi]cio.*queda/i.test(s.nome)) || v?.subSecoes?.[0];
-        const sub2 = v?.subSecoes?.find((s) => /queda.*restabelecimento/i.test(s.nome)) || v?.subSecoes?.[1];
-        const sub3 = v?.subSecoes?.find((s) => /estabilizado/i.test(s.nome)) || v?.subSecoes?.[2];
-
-        dados.qe_fase1_min = formatar(sub1?.min);
-        dados.qe_fase1_max = formatar(sub1?.max);
-        dados.qe_fase1_media = formatar(sub1?.media);
-
-        dados.qe_fase2_min = formatar(sub2?.min);
-        dados.qe_fase2_max = formatar(sub2?.max);
-        dados.qe_fase2_media = formatar(sub2?.media);
-
-        dados.qe_fase3_min = formatar(sub3?.min);
-        dados.qe_fase3_max = formatar(sub3?.max);
-        dados.qe_fase3_media = formatar(sub3?.media);
-
-        dados.qe_tempo_retorno = formatarIntervalo(acharMarcador(v?.marcadores, /[úu]ltimo.*retorn/i)?.intervalo);
-        dados.qe_tempo_sem_energia = formatarIntervalo(acharMarcador(v?.marcadores, /primeiro.*sair|1[ºo].*sair/i)?.intervalo);
-
-        if (dados.estudos[idx]) {
-          dados.estudos[idx].programa = `Simulação de queda de energia (${setpointAtual})`;
-          if (!dados.estudos[idx].tipo) dados.estudos[idx].tipo = baseEst.tipo || 'Carga vidrarias';
-        }
-      } else {
-        const tipoEst = baseEst.tipo || (secNome.toLowerCase().includes('vazio') ? 'vazio' : 'carga');
-        dados.estudos_24h.push({
-          numero: estudoLinha.numero,
-          resultado: estudoLinha.resultado || '',
-          tipo: tipoEst,
-          setpoint: setpointAtual,
-          inicio: formatarDataHoraValSuite(acharMarcador(v?.marcadores, /in[íi]cio/i)?.dataHora || v?.dataInicio),
-          fim: formatarDataHoraValSuite(acharMarcador(v?.marcadores, /fim|final/i)?.dataHora || v?.dataFim),
-          t_min: formatar(v?.globalGeral?.min ?? pdf.estatisticasGlobais?.temperatura?.min),
-          t_max: formatar(v?.globalGeral?.max ?? pdf.estatisticasGlobais?.temperatura?.max),
-          t_media: formatar(v?.globalGeral?.media ?? pdf.estatisticasGlobais?.temperatura?.media),
-        });
-
-        if (dados.estudos[idx]) {
-          dados.estudos[idx].programa = `Estudo de 24h - ${setpointAtual}`;
-          if (!dados.estudos[idx].tipo) dados.estudos[idx].tipo = baseEst.tipo || 'Carga vidrarias';
-        }
-      }
-    });
-
-    // Consolidar estudos para as tabelas do modelo oficial de Câmara (Tabela 2, 3 e 4)
-    const e24Vazio = dados.estudos_24h.find((e) => e.tipo?.toLowerCase()?.includes('vazio'));
-    const e24Carga = dados.estudos_24h.find((e) => !e.tipo?.toLowerCase()?.includes('vazio'));
-
-    if (e24Vazio) {
-      dados.e24_vazio_num = `Estudo ${e24Vazio.numero}`;
-      dados.e24_vazio_res = e24Vazio.resultado;
-      dados.e24_vazio_t_min = e24Vazio.t_min ? e24Vazio.t_min + '°C' : '-';
-      dados.e24_vazio_t_max = e24Vazio.t_max ? e24Vazio.t_max + '°C' : '-';
-      dados.e24_vazio_t_media = e24Vazio.t_media ? e24Vazio.t_media + '°C' : '-';
-    } else {
-      dados.e24_vazio_num = '-';
-      dados.e24_vazio_res = 'N/A';
-      dados.e24_vazio_t_min = '-';
-      dados.e24_vazio_t_max = '-';
-      dados.e24_vazio_t_media = '-';
-    }
-
-    if (e24Carga) {
-      dados.e24_carga_num = `Estudo ${e24Carga.numero}`;
-      dados.e24_carga_res = e24Carga.resultado;
-      dados.e24_carga_t_min = e24Carga.t_min ? e24Carga.t_min + '°C' : '-';
-      dados.e24_carga_t_max = e24Carga.t_max ? e24Carga.t_max + '°C' : '-';
-      dados.e24_carga_t_media = e24Carga.t_media ? e24Carga.t_media + '°C' : '-';
-    } else {
-      dados.e24_carga_num = '-';
-      dados.e24_carga_res = 'N/A';
-      dados.e24_carga_t_min = '-';
-      dados.e24_carga_t_max = '-';
-      dados.e24_carga_t_media = '-';
-    }
-
-    if (dados.tem_abertura_porta) {
-      if (dados.ap_fase1_min && dados.ap_fase1_min !== '-') dados.ap_fase1_min += '°C';
-      if (dados.ap_fase1_max && dados.ap_fase1_max !== '-') dados.ap_fase1_max += '°C';
-      if (dados.ap_fase1_media && dados.ap_fase1_media !== '-') dados.ap_fase1_media += '°C';
-      if (dados.ap_fase2_min && dados.ap_fase2_min !== '-') dados.ap_fase2_min += '°C';
-      if (dados.ap_fase2_max && dados.ap_fase2_max !== '-') dados.ap_fase2_max += '°C';
-      if (dados.ap_fase2_media && dados.ap_fase2_media !== '-') dados.ap_fase2_media += '°C';
-      if (dados.ap_fase3_min && dados.ap_fase3_min !== '-') dados.ap_fase3_min += '°C';
-      if (dados.ap_fase3_max && dados.ap_fase3_max !== '-') dados.ap_fase3_max += '°C';
-      if (dados.ap_fase3_media && dados.ap_fase3_media !== '-') dados.ap_fase3_media += '°C';
-    } else {
-      dados.ap_num = '-';
-      dados.ap_res = 'N/A';
-      dados.ap_fase1_min = '-'; dados.ap_fase1_max = '-'; dados.ap_fase1_media = '-';
-      dados.ap_fase2_min = '-'; dados.ap_fase2_max = '-'; dados.ap_fase2_media = '-';
-      dados.ap_fase3_min = '-'; dados.ap_fase3_max = '-'; dados.ap_fase3_media = '-';
-    }
-
-    if (dados.tem_queda_energia) {
-      if (dados.qe_fase1_min && dados.qe_fase1_min !== '-') dados.qe_fase1_min += '°C';
-      if (dados.qe_fase1_max && dados.qe_fase1_max !== '-') dados.qe_fase1_max += '°C';
-      if (dados.qe_fase1_media && dados.qe_fase1_media !== '-') dados.qe_fase1_media += '°C';
-      if (dados.qe_fase2_min && dados.qe_fase2_min !== '-') dados.qe_fase2_min += '°C';
-      if (dados.qe_fase2_max && dados.qe_fase2_max !== '-') dados.qe_fase2_max += '°C';
-      if (dados.qe_fase2_media && dados.qe_fase2_media !== '-') dados.qe_fase2_media += '°C';
-      if (dados.qe_fase3_min && dados.qe_fase3_min !== '-') dados.qe_fase3_min += '°C';
-      if (dados.qe_fase3_max && dados.qe_fase3_max !== '-') dados.qe_fase3_max += '°C';
-      if (dados.qe_fase3_media && dados.qe_fase3_media !== '-') dados.qe_fase3_media += '°C';
-    } else {
-      dados.qe_num = '-';
-      dados.qe_res = 'N/A';
-      dados.qe_fase1_min = '-'; dados.qe_fase1_max = '-'; dados.qe_fase1_media = '-';
-      dados.qe_fase2_min = '-'; dados.qe_fase2_max = '-'; dados.qe_fase2_media = '-';
-      dados.qe_fase3_min = '-'; dados.qe_fase3_max = '-'; dados.qe_fase3_media = '-';
-    }
-
-    // Umidade Relativa (valores padrão quando sem sensor de umidade)
-    dados.tem_umidade = !!dados.tem_umidade;
-    dados.sem_umidade = !dados.tem_umidade;
-    dados.e24_vazio_ur_min = '-'; dados.e24_vazio_ur_max = '-'; dados.e24_vazio_ur_media = '-';
-    dados.e24_carga_ur_min = '-'; dados.e24_carga_ur_max = '-'; dados.e24_carga_ur_media = '-';
-    dados.ap_fase1_ur_min = '-'; dados.ap_fase1_ur_max = '-'; dados.ap_fase1_ur_media = '-';
-    dados.ap_fase2_ur_min = '-'; dados.ap_fase2_ur_max = '-'; dados.ap_fase2_ur_media = '-';
-    dados.ap_fase3_ur_min = '-'; dados.ap_fase3_ur_max = '-'; dados.ap_fase3_ur_media = '-';
-    dados.qe_fase1_ur_min = '-'; dados.qe_fase1_ur_max = '-'; dados.qe_fase1_ur_media = '-';
-    dados.qe_fase2_ur_min = '-'; dados.qe_fase2_ur_max = '-'; dados.qe_fase2_ur_media = '-';
-    dados.qe_fase3_ur_min = '-'; dados.qe_fase3_ur_max = '-'; dados.qe_fase3_ur_media = '-';
-  }
+  if (equipamentoId === 'peroxido') montarPeroxido({ dados, tabelas, pdfs, ficha: ['C36', 'C37', 'C38', 'C39'].map((c) => valorParaTexto(celulaDaFicha(fichaIdx, c)?.valor)), avisos });
+  if (equipamentoId === 'camara') montarCamara({ dados, tabelas, pdfs, textoCriterio: [valorParaTexto(celulaDaFicha(fichaIdx, 'C37')?.valor), valorParaTexto(celulaDaFicha(fichaIdx, 'C39')?.valor)].filter((t) => t && !/^n\/?a$/i.test(t)), avisos, formatar });
 
   // Tags soltas: {estudo1_t_min} ... {estudoN_f0}
   const camposEstudo =
-    (equipamentoId === 'termodesinfectora' || equipamentoId === 'ultrassonica')
+    ['termodesinfectora', 'ultrassonica', 'peroxido'].includes(equipamentoId)
       ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media', 'f0']
       : equipamentoId === 'camara'
       ? ['arquivo', 'programa', 'data', 'tipo', 'resultado', 't_min', 't_max', 't_media']
@@ -1214,4 +985,4 @@ const METADATA_CAMPOS_FICHA = [
   { tag: 'aprovador3_depto', rotulo: 'Aprovador 3 - Setor/Departamento', categoria: 'Aprovadores', celulaPadrao: 'E14', opcional: true, dica: 'Departamento do terceiro responsável' },
 ];
 
-module.exports = { CAMPOS, TABELAS, ESTUDOS, montarDados, camposManuais, numeroDoEstudo, normalizar, indexarFicha, celulaDaFicha, valorParaTexto, duracaoPorExtenso, METADATA_CAMPOS_FICHA };
+module.exports = { CAMPOS, TABELAS, ESTUDOS, montarDados, camposManuais, numeroDoEstudo, numeroNoNome, separarEstudos, normalizar, indexarFicha, celulaDaFicha, valorParaTexto, duracaoPorExtenso, METADATA_CAMPOS_FICHA };

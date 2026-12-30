@@ -23,18 +23,12 @@ function classificarResultado(txt) {
 const CONCLUSAO_APROVADO =
   'Todos os critérios de aceitação foram atendidos. O equipamento encontra-se QUALIFICADO.';
 
-function resultadosDe(dados, equipamentoId) {
-  if (equipamentoId === 'camara') {
-    const linhas = ['e24_vazio', 'e24_carga', 'ap', 'qe']
-      .filter((p) => !vazio(dados[`${p}_num`]))
-      .map((p) => ({ numero: String(dados[`${p}_num`]).replace(/^Estudo\s*/i, ''), resultado: dados[`${p}_res`] }));
-    if (linhas.length) return linhas;
-  }
+function resultadosDe(dados) {
   return (dados.estudos || []).map((e, i) => ({ numero: e.numero || String(i + 1), resultado: e.resultado }));
 }
 
-function avaliarConclusao(dados, equipamentoId) {
-  const linhas = resultadosDe(dados, equipamentoId);
+function avaliarConclusao(dados) {
+  const linhas = resultadosDe(dados);
   const de = (tipo) => linhas.filter((l) => classificarResultado(l.resultado) === tipo).map((l) => l.numero);
   const reprovados = de('reprovado');
   const pendentes = de('pendente');
@@ -83,6 +77,11 @@ const INSUMOS_AVULSOS = {
     ['indicador_limpeza2', 'Indicador de limpeza 2'],
     ['detergente_enzimatico', 'Detergente enzimático'],
     ['detergente_multi', 'Detergente multienzimático'],
+  ],
+  ultrassonica: [
+    ['soil_test', 'Soil Test'],
+    ['sono_check', 'Sono Check'],
+    ['detergente_enzimatico', 'Detergente enzimático'],
   ],
 };
 function montarInsumos(dados, equipamentoId) {
@@ -159,14 +158,22 @@ function prepararParaTemplate(dadosEntrada, equipamentoId) {
   // Testes de limpeza descritos no item 5.3. Sem escolha explícita saem todos,
   // como no modelo original.
   const testes = dados.testes_limpeza || {};
-  for (const t of ['soil', 'proteina', 'sono']) dados[`teste_${t}`] = testes[t] !== false;
+  for (const t of ['soil', 'proteina', 'sono', 'gke', 'washcheck']) dados[`teste_${t}`] = dados.testes_limpeza ? testes[t] === true : testes[t] !== false;
   dados.tem_sensores = !vazio(dados.sensores_utilizados);
   dados.tem_comentarios = !vazio(dados.comentarios);
   // A temperatura a partir da qual o A0 conta não é fixa: vem do que cada PDF
   // declara (ver mapping.js) ou do que a pessoa informar. Sem isso, fica à vista.
   if (equipamentoId === 'termodesinfectora' && vazio(dados.a0_temperatura_minima)) dados.a0_temperatura_minima = '[A CONFIRMAR] ';
 
-  const av = avaliarConclusao(dados, equipamentoId);
+  // Câmara: o que a pessoa editou nos campos soltos do passo a passo vale para o
+  // primeiro estudo de cada tipo.
+  for (const [lista, pref] of [['aberturas', 'ap'], ['quedas', 'qe']]) {
+    dados[lista] = (dados[lista] || []).map((r, i) =>
+      i ? r : Object.fromEntries(Object.entries(r).map(([k, v]) => [k, dados[`${pref}_${k}`] ?? v])));
+  }
+  dados.tem_estudos_24h = (dados.estudos_24h || []).length > 0;
+
+  const av = avaliarConclusao(dados);
   dados.situacao = av.situacao;
   // Com estudo reprovado ou sem resultado, um texto escrito pela pessoa pode
   // substituir a pendência. Com tudo aprovado, vale o texto padrão do modelo.

@@ -17,6 +17,7 @@ async function gerarJob(id, dadosDaTela, { rascunho = false } = {}) {
 
   const base = dadosDaTela || (await processarJob(id)).dados;
   const dados = prepararParaTemplate(base, meta.equipamentoId);
+  if (rascunho && meta.pacote && !dados.testes_limpeza) for (const k of Object.keys(dados)) if (/^teste_/.test(k)) dados[k] = false;
   if (rascunho) dados.conclusao = '[PENDENTE: a conclusão só sai depois de resolver as pendências]';
 
   const docx = path.join(cfg.PASTA_SAIDA, `${id}.docx`);

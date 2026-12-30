@@ -31,6 +31,10 @@ Depois de atualizar o programa, rode `Instalar_Dependencias.bat` uma vez.
 
     npm test --prefix backend
 
+O número do estudo vem do nome do PDF (`07_...pdf` é o estudo 7). Na estufa e na
+câmara, os quadros de porta e energia saem dos marcadores de tempo do ValSuite.
+A autoclave de peróxido tem modelo próprio e só funciona pelo envio do .zip.
+
 Para conferir zips reais, comparando com o relatório pronto que houver dentro:
 
     node backend/scripts/conferir_zips.js "C:\pasta\com\zips"

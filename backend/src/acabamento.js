@@ -68,12 +68,29 @@ function arrumarIndice(xml) {
   return xml.slice(0, linhas[0].inicio) + prontas.join('') + xml.slice(linhas[linhas.length - 1].fim);
 }
 
+// Mantém cada quadro "Estudo N" inteiro na mesma página: todas as linhas, menos
+// a última, ficam presas à seguinte.
+function manterQuadrosJuntos(xml) {
+  return xml.replace(/<w:tbl>(?:(?!<w:tbl>)[\s\S])*?<\/w:tbl>/g, (tbl) => {
+    if (!/^Estudo\s*\d+/i.test(texto(tbl)) || !/M[ií]nima/.test(texto(tbl))) return tbl;
+    const linhas = tbl.split(/(?=<w:tr[ >])/);
+    return linhas
+      .map((l, i) => (i === 0 || i === linhas.length - 1 ? l : l.replace(/<w:p(?: [^>]*)?>(?:(?!<\/w:p>)[\s\S])*/g, (p) => {
+        if (/<w:keepNext/.test(p)) return p;
+        if (/<w:pStyle [^>]*\/>/.test(p)) return p.replace(/(<w:pStyle [^>]*\/>)/, '$1<w:keepNext/>');
+        if (/<w:pPr>/.test(p)) return p.replace('<w:pPr>', '<w:pPr><w:keepNext/>');
+        return p.replace(/^(<w:p(?: [^>]*)?>)/, '$1<w:pPr><w:keepNext/></w:pPr>');
+      })))
+      .join('');
+  });
+}
+
 function darAcabamento(caminho) {
   const zip = new PizZip(fs.readFileSync(caminho));
   for (const nome of Object.keys(zip.files).filter((n) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(n))) {
     const antes = zip.file(nome).asText();
     let xml = antes.replace(/<w:highlight [^>]*\/>/g, '');
-    if (nome === 'word/document.xml') xml = arrumarIndice(xml);
+    if (nome === 'word/document.xml') xml = manterQuadrosJuntos(arrumarIndice(xml));
     if (xml !== antes) zip.file(nome, xml);
   }
   fs.writeFileSync(caminho, zip.generate({ type: 'nodebuffer', compression: 'DEFLATE' }));

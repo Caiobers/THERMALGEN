@@ -9,7 +9,9 @@ def docx_to_pdf(docx_path, pdf_path):
     if not os.path.exists(docx_abs):
         raise FileNotFoundError(f"Arquivo de origem não encontrado: {docx_abs}")
 
-    word = win32com.client.Dispatch("Word.Application")
+    # DispatchEx abre um Word só nosso. Com Dispatch, o Quit() do final poderia
+    # fechar o Word que a pessoa está usando.
+    word = win32com.client.DispatchEx("Word.Application")
     word.Visible = False
     word.DisplayAlerts = 0
     doc = None

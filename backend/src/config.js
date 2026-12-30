@@ -13,6 +13,7 @@ module.exports = {
   // Templates Word do sistema
   TEMPLATES: {
     autoclave: path.join(RAIZ, 'templates', 'modelo_autoclave.docx'),
+    peroxido: path.join(RAIZ, 'templates', 'modelo_peroxido.docx'),
     termodesinfectora: path.join(RAIZ, 'templates', 'modelo_lavadora.docx'),
     camara: path.join(RAIZ, 'templates', 'modelo_camara.docx'),
     ultrassonica: path.join(RAIZ, 'templates', 'modelo_ultrassonica.docx'),
