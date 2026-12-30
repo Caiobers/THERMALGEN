@@ -369,7 +369,29 @@ def importar_numeracao(rel_files, rel_rels_root, anexo_path, elementos):
         ref.set(val, novos[antigo])
     rel_files['word/numbering.xml'] = etree.tostring(destino, xml_declaration=True, encoding='UTF-8', standalone=True)
 
-def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
+def tirar_identificacao_repetida(elementos, tamanho_imagem):
+    """A partir do segundo Anexo A, a "Identificação do equipamento" só fica se tiver foto de verdade."""
+    saida, i = [], 0
+    while i < len(elementos):
+        t = simplificar(texto_visivel(elementos[i]))
+        if not t.startswith('identificacao do equipamento'):
+            saida.append(elementos[i])
+            i += 1
+            continue
+        j = i + 1
+        while j < len(elementos) and not re.match(r'apresenta o posicionamento|detalhe (da )?montagem|identificacao do equipamento',
+                                                 simplificar(texto_visivel(elementos[j]))):
+            j += 1
+        secao = elementos[i:j]
+        rids = [v for e in secao for v in e.xpath('.//@r:embed | .//@r:id', namespaces=NSMAP)]
+        if any(tamanho_imagem(x) > 5000 for x in rids):
+            saida.extend(secao)
+        i = j
+    return saida
+
+
+def merge_anexo(relatorio_path, anexos=(), output_path=None):
+    """Junta ao relatório um ou mais Anexos A, na ordem recebida."""
     if output_path is None:
         output_path = relatorio_path
 
@@ -392,8 +414,9 @@ def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
             target_idx = idx
             break
 
-    # Se houver arquivo de Anexo A para mesclar
-    if anexo_path and os.path.exists(anexo_path):
+    media_count = 0
+    todos = []
+    for n_anexo, anexo_path in enumerate(anexos):
         with zipfile.ZipFile(anexo_path, 'r') as z_anexo:
             anexo_doc_xml = z_anexo.read('word/document.xml')
             try:
@@ -440,7 +463,17 @@ def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
         while raw_elements and is_empty_p(raw_elements[-1]):
             raw_elements.pop()
 
-        elements_to_copy = organizar_anexo(tirar_fotos_vazias(raw_elements))
+        raw_elements = tirar_fotos_vazias(raw_elements)
+        if n_anexo:
+            tamanho = lambda rid: len(anexo_media.get(os.path.basename((anexo_rels.get(rid) or {}).get('Target') or ''), b''))
+            raw_elements = tirar_identificacao_repetida(raw_elements, tamanho)
+        elements_to_copy = organizar_anexo(raw_elements)
+        if n_anexo and todos and elements_to_copy:
+            # cada Anexo começa em página nova
+            primeiro = elements_to_copy[0]
+            p1 = primeiro if primeiro.tag == w('p') else next(primeiro.iter(w('p')), None)
+            if p1 is not None:
+                marcar_paragrafo(p1, 'pageBreakBefore')
         importar_numeracao(rel_files, rel_rels_root, anexo_path, elements_to_copy)
         print(f'Total de elementos copiados do Anexo A: {len(elements_to_copy)}')
 
@@ -458,7 +491,6 @@ def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
 
         rid_mapping = {}
         REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships'
-        media_count = 0
 
         for elem in elements_to_copy:
             attr_nodes = elem.xpath('.//*[@r:embed or @r:id or @r:href or @r:link or @o:relid] | self::*[@r:embed or @r:id or @r:href or @r:link or @o:relid]', namespaces=NSMAP)
@@ -495,6 +527,10 @@ def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
 
                         attr_elem.attrib[attr_qname] = rid_mapping[old_rid]
 
+        todos.extend(elements_to_copy)
+
+    if anexos:
+        elements_to_copy = todos
         # Insere elementos do anexo no relatório
         if target_idx != -1:
             print(f'Inserindo Anexo A na posição do placeholder (índice {target_idx})')
@@ -592,11 +628,7 @@ def merge_anexo(relatorio_path, anexo_path=None, output_path=None):
 
 if __name__ == '__main__':
     if len(sys.argv) < 2:
-        print('Uso: python mesclar_anexo.py <relatorio.docx> [anexo.docx] [saida.docx]')
+        print('Uso: python mesclar_anexo.py <relatorio.docx> [anexo.docx ...]')
         sys.exit(1)
 
-    rel_p = sys.argv[1]
-    anx_p = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].strip() and sys.argv[2] != 'None' else None
-    out_p = sys.argv[3] if len(sys.argv) > 3 else rel_p
-
-    merge_anexo(rel_p, anx_p, out_p)
+    merge_anexo(sys.argv[1], [a for a in sys.argv[2:] if a.strip() and a != 'None'])

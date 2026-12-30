@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const cfg = require('./config');
+const { fichasDe, anexosDe } = require('./arquivos');
 
 const ordenado = (v) => {
   if (Array.isArray(v)) return v.map(ordenado);
@@ -21,6 +22,12 @@ function impressao(meta) {
     anexoA: hash(meta.anexoA),
     estudos: (meta.estudos || []).map((e) => [e.nome, hash(e)]),
   };
+  // Só entram quando existem, para não envelhecer o Word de quem usa uma ficha só.
+  if (fichasDe(meta).length > 1) base.fichas = fichasDe(meta).map(hash);
+  if (anexosDe(meta).length > 1) base.anexos = anexosDe(meta).map(hash);
+  const ligacoes = Object.entries(meta.escolhas?.ligacoes || {});
+  if (Object.keys(meta.escolhas?.programas || {}).length) base.programas = meta.escolhas.programas;
+  if (ligacoes.length) base.ligacoes = Object.fromEntries(ligacoes.map(([k, id]) => [k, hash({ id })]));
   return crypto.createHash('sha1').update(JSON.stringify(ordenado(base))).digest('hex');
 }
 

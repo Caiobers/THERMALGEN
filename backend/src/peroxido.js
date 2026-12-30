@@ -1,9 +1,9 @@
 // Esterilizador por peróxido de hidrogênio (baixa temperatura). Não tem vapor:
 // nada de F0, pressão, Bowie & Dick ou estanqueidade. O critério é uma faixa.
-const { lerFaixas, graus } = require('./camara');
+const { lerFaixas, graus, faixasEscolhidas, textoDasFaixas } = require('./camara');
 const { formatarDuracao } = require('./marcadores');
 
-function montarPeroxido({ dados, tabelas, pdfs, ficha, avisos }) {
+function montarPeroxido({ dados, tabelas, pdfs, ficha, escolhido, avisos }) {
   const [normaVazio, criterioVazio, normaCarga, criterioCarga] = ficha;
   const doPdf = pdfs.map((p) => p.valsuite?.limites).filter(Boolean);
   const unicas = [...new Map(doPdf.map((f) => [f.join('|'), f])).values()];
@@ -13,9 +13,20 @@ function montarPeroxido({ dados, tabelas, pdfs, ficha, avisos }) {
     dados[`criterio_${quando}_min`] = faixas[quando] ? graus(faixas[quando][0]) : '';
     dados[`criterio_${quando}_max`] = faixas[quando] ? graus(faixas[quando][1]) : '';
   }
-  dados.faixas = faixas;
   const fora = unicas.filter((f) => ![faixas.vazio, faixas.carga].some((x) => x && x.join() === f.join()));
-  if (fora.length) avisos.push(`Critério: a ficha diz ${[faixas.vazio, faixas.carga].filter(Boolean).map((f) => f.map(graus).join(' a ')).join(' e ')}, mas há PDF com ${fora.map((f) => f.map(graus).join(' a ')).join(' e ')}.`);
+  if (fora.length) {
+    const daFicha = [faixas.vazio, faixas.carga].filter(Boolean);
+    dados.criterio_opcoes = [textoDasFaixas(daFicha), textoDasFaixas(unicas)];
+  }
+  // O que a pessoa escolheu: uma faixa para tudo ou a do vazio e a da carga
+  const daPessoa = faixasEscolhidas(escolhido);
+  if (daPessoa.length) ['vazio', 'carga'].forEach((q, i) => {
+    faixas[q] = daPessoa[i] || daPessoa[0];
+    dados[`criterio_${q}_min`] = graus(faixas[q][0]);
+    dados[`criterio_${q}_max`] = graus(faixas[q][1]);
+  });
+  dados.faixas = faixas;
+  if (fora.length) avisos.push(`Critério: a ficha diz ${dados.criterio_opcoes[0]}, mas há PDF com ${fora.map((f) => f.map(graus).join(' a ')).join(' e ')}.`);
 
   const tempos = [...new Set(pdfs.map((p) => p.valsuite?.tempoMinimo).filter(Boolean))];
   dados.criterio_tempo = tempos.map((t) => formatarDuracao(t.split(':').reduce((s, x) => s * 60 + Number(x), 0))).join(' / ');

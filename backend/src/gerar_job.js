@@ -9,6 +9,7 @@ const { prepararParaTemplate } = require('./finalizar');
 const { rodarPython } = require('./python');
 const { darAcabamento } = require('./acabamento');
 const { impressao } = require('./gerado');
+const { anexosDe } = require('./arquivos');
 
 const EXTRATORES = path.join(__dirname, 'extratores');
 
@@ -30,10 +31,10 @@ async function gerarJob(id, dadosDaTela, { rascunho = false } = {}) {
   const tpl = cfg.TEMPLATES[meta.equipamentoId] || cfg.TEMPLATES.padrao;
   fs.writeFileSync(parcial, gerarRelatorio(tpl, dados));
 
-  const anexo = meta.anexoA?.caminho;
-  if (anexo && !fs.existsSync(anexo)) throw new Error('O arquivo do Anexo A não está mais na pasta deste envio. Envie de novo.');
+  const anexos = anexosDe(meta).map((a) => a.caminho);
+  if (anexos.some((a) => !fs.existsSync(a))) throw new Error('O arquivo do Anexo A não está mais na pasta deste envio. Envie de novo.');
   try {
-    await rodarPython(path.join(EXTRATORES, 'mesclar_anexo.py'), [parcial, anexo || 'None']);
+    await rodarPython(path.join(EXTRATORES, 'mesclar_anexo.py'), [parcial, ...anexos]);
     darAcabamento(parcial);
   } catch (e) {
     fs.rmSync(parcial, { force: true });

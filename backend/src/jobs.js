@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const PizZip = require('pizzip');
 const { PASTA_UPLOADS } = require('./config');
+const { fichasDe } = require('./arquivos');
 const { lerFicha } = require('./extratores/xlsx');
 const { lerPdf } = require('./extratores/pdf');
 const { montarDados } = require('./mapping');
@@ -137,22 +138,25 @@ async function processarJob(id) {
   const bruto = { pdfs: [], ficha: null };
 
   // Ficha (Excel)
-  let ficha = null;
-  if (meta.ficha) {
+  const fichas = [];
+  for (const arq of fichasDe(meta)) {
     try {
-      ficha = await lerFicha(meta.ficha.caminho);
-      bruto.ficha = { arquivo: meta.ficha.nome, abas: ficha.abas, celulas: ficha.grade };
+      const f = await lerFicha(arq.caminho);
+      fichas.push({ ...f, nome: arq.nome });
+      bruto.ficha ||= { arquivo: arq.nome, abas: f.abas, celulas: f.grade };
     } catch (e) {
-      avisos.push(`Ficha de Ensaio (${meta.ficha.nome}): não consegui ler — ${e.message}`);
+      avisos.push(`Ficha de Ensaio (${arq.nome}): não consegui ler — ${e.message}`);
     }
   }
+  const ficha = fichas[0] || null;
 
   // PDFs
   const pdfs = [];
   for (const arq of meta.estudos) {
     try {
       const r = await lerPdfGuardado(arq.caminho);
-      pdfs.push({ 
+      pdfs.push({
+        id: arq.id,
         nome: arq.nome, 
         matriz: r.matriz, 
         estatisticasGlobais: r.estatisticasGlobais,
@@ -174,13 +178,14 @@ async function processarJob(id) {
     }
   }
 
-  const { dados, avisos: avisosMapa } = montarDados({
-    ficha,
+  const { dados, avisos: avisosMapa, ...leitura } = montarDados({
+    fichas,
     pdfs,
     manuais: meta.manuais || {},
     equipamentoId: meta.equipamentoId,
     customMapeamento: meta.mapeamento || {},
     correcoes: meta.correcoes || {},
+    escolhas: meta.escolhas || {},
   });
   avisos.push(...avisosMapa);
 
@@ -199,7 +204,7 @@ async function processarJob(id) {
   // Guarda o bruto em disco
   fs.writeFileSync(path.join(pastaDoJob(id), 'bruto.json'), JSON.stringify(bruto, null, 2));
 
-  return { dados, avisos, bruto, ficha, pdfs, arquivos: resumoArquivos(meta), anexoImagens };
+  return { dados, avisos, bruto, ficha, fichas, leitura, pdfs, arquivos: resumoArquivos(meta), anexoImagens };
 }
 
 // Ler 70 PDFs leva alguns segundos e a revisão recalcula a cada ajuste:

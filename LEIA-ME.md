@@ -25,6 +25,15 @@ O zip precisa ter: ficha de ensaio (.xlsx), Anexo A (.docx), certificado do
 validador e, de cada estudo, o PDF com a estatística (no ValSuite, o PDF de
 gráficos com o Relatório de Estatísticas). Os arquivos .v8x e .dhe não bastam.
 
+Se vierem duas fichas ou dois Anexos A que se completam, escolha **Usar os 2
+arquivos juntos** na revisão. Cada PDF é ligado ao estudo por data, programa e
+Vazio/Carga, e o estudo sai com o número do PDF. O que ficar em dúvida o app
+pergunta.
+
+Quando os arquivos se contradizem, a revisão mostra as opções achadas (A, B, C...)
+com a origem de cada uma, e um campo para digitar outro valor. O relatório final
+só sai depois da resposta. Se os arquivos mudarem, a pergunta volta.
+
 Os relatórios em aberto ficam na lista **Em andamento**. Se o técnico mandar um
 zip mais completo, abra o relatório e use **Trocar o zip e manter o que preenchi**:
 o que mudou nos arquivos volta para conferência.

@@ -19,9 +19,9 @@ const ROTULOS = {
 
 // O que os arquivos dizem, sem nada do que foi digitado.
 // `automatico` é o meta já preparado com os ajustes vazios.
-function valoresDosArquivos(automatico, { ficha, pdfs }) {
+function valoresDosArquivos(automatico, { fichas, pdfs }) {
   const { dados } = montarDados({
-    ficha, pdfs: structuredClone(pdfs), manuais: automatico.manuais, equipamentoId: automatico.equipamentoId, correcoes: {},
+    fichas, escolhas: automatico.escolhas || {}, pdfs: structuredClone(pdfs), manuais: automatico.manuais, equipamentoId: automatico.equipamentoId, correcoes: {},
   });
   return { dados, materiais: automatico.manuais.materiais || {} };
 }
@@ -64,15 +64,21 @@ function sinaisDeOutro(metaAntes, antes, metaDepois, depois) {
   return pares.filter(([, a, b]) => limpo(a) && limpo(b) && !igual(a, b)).map(([r, a, b]) => `${r}: era ${limpo(a)}, agora ${limpo(b)}`);
 }
 
+const TODAS = 'todas'; // escolha de usar juntas todas as fichas (ou todos os Anexos A)
+
 // As escolhas guardam o id do arquivo; no zip novo o mesmo arquivo tem outro id.
 function levarEscolhas(escolhas = {}, itensAntes, itensDepois) {
   const novoId = (id) => {
     const h = itensAntes.find((i) => i.id === id)?.hash;
     return h && itensDepois.find((i) => i.hash === h && !i.repetidoDe)?.id;
   };
+  // "Usar todas juntas" só continua valendo se os arquivos forem os mesmos.
+  const hashes = (itens, tipo) => itens.filter((i) => i.tipo === tipo && !i.repetidoDe && !i.reprovado).map((i) => i.hash).sort().join();
   const r = {};
   for (const [k, v] of Object.entries(escolhas)) {
-    if (k === 'estudos') r.estudos = Object.fromEntries(Object.entries(v || {}).map(([n, id]) => [n, novoId(id)]).filter(([, id]) => id));
+    if (['cargas', 'programas', 'tecnico'].includes(k)) r[k] = v;
+    else if (v === TODAS) { if (hashes(itensAntes, k) === hashes(itensDepois, k)) r[k] = v; }
+    else if (['estudos', 'ligacoes'].includes(k)) r[k] = Object.fromEntries(Object.entries(v || {}).map(([n, id]) => [n, novoId(id)]).filter(([, id]) => id));
     else if (novoId(v)) r[k] = novoId(v);
   }
   return r;
@@ -88,4 +94,4 @@ function levarConfirmacoes(confirmados = [], antes, depois, anexoMudou) {
   });
 }
 
-module.exports = { valoresDosArquivos, acharConflitos, sinaisDeOutro, levarEscolhas, levarConfirmacoes, ler, igual, limpo };
+module.exports = { valoresDosArquivos, acharConflitos, sinaisDeOutro, levarEscolhas, levarConfirmacoes, ler, igual, limpo, TODAS };

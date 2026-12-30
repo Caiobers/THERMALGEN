@@ -278,6 +278,13 @@ function montarFases(subSecoes) {
 
 // Nome interno do ensaio e data em que ele rodou, escritos pelo próprio programa.
 function identificarEnsaio(texto) {
+  const r = nomeEData(texto);
+  // Quem rodou o ensaio, no ValSuite. Se o campo estiver vazio, a linha seguinte é outro rótulo.
+  const operador = texto.match(/^\s*Operador:[ \t]*([^\n\r:]*)$/im)?.[1].replace(/\s+/g, ' ').trim();
+  return operador && /\p{L}{2}/u.test(operador) ? { ...r, operador } : r;
+}
+
+function nomeEData(texto) {
   const xNome = texto.match(/Test \(Template\):\s*([^\n\r]+)/i);
   const xData = texto.match(/Performed\s*:\s*(\d{2})\/(\d{2})\/(\d{2,4})/i);
   if (xNome) {
