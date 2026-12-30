@@ -32,7 +32,9 @@ o que mudou nos arquivos volta para conferência.
 O **Histórico** fica em `backend/dados/historico.json` (os Words, em
 `backend/saida`). Inclua essas pastas e `backend/uploads` no seu backup.
 
-Depois de atualizar o programa, rode `Instalar_Dependencias.bat` uma vez.
+Para atualizar o programa, feche a janela preta, atualize os arquivos, rode
+`Instalar_Dependencias.bat` uma vez e abra o programa de novo. Ele não percebe
+mudanças no código sozinho; para programar, use `npm run dev:recarregar --prefix backend`.
 
 ## Testes
 
