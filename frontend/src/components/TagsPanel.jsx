@@ -69,7 +69,7 @@ export default function TagsPanel() {
   if (carregando) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-slate-400">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-marca-500 border-t-transparent" />
         <p className="mt-4 text-sm font-medium">Carregando modelos e metadados...</p>
       </div>
     );
@@ -95,7 +95,7 @@ export default function TagsPanel() {
               Cada equipamento possui seu template oficial (.docx) com tags mapeadas para a Ficha de Ensaio e PDFs.
             </p>
           </div>
-          <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 border border-indigo-100">
+          <span className="rounded-full bg-marca-50 px-3 py-1 text-xs font-semibold text-marca-700 border border-marca-100">
             {templates.filter(t => t.status === 'ativo').length} modelos ativos
           </span>
         </div>
@@ -112,7 +112,7 @@ export default function TagsPanel() {
                 onClick={() => setTemplateAtivoId(tpl.id)}
                 className={`relative flex flex-col justify-between rounded-2xl border p-5 cursor-pointer transition-all duration-200 ${
                   selecionado
-                    ? 'border-indigo-600 bg-white shadow-md ring-2 ring-indigo-500/10'
+                    ? 'border-marca-600 bg-white shadow-md ring-2 ring-marca-500/10'
                     : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm'
                 }`}
               >
@@ -155,7 +155,7 @@ export default function TagsPanel() {
           <div className="border-b border-slate-100 bg-slate-50/70 p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600 font-mono">
+                <span className="text-xs font-semibold uppercase tracking-wider text-marca-600 font-mono">
                   {templateAtivo.id}
                 </span>
                 <span className="text-slate-300">•</span>
@@ -189,7 +189,7 @@ export default function TagsPanel() {
                   placeholder="Buscar tag por nome, origem ou descrição..."
                   value={busca}
                   onChange={(e) => setBusca(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-10 pr-4 py-2 text-xs outline-none focus:border-indigo-400 focus:bg-white focus:ring-1 focus:ring-indigo-100 transition-all"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-10 pr-4 py-2 text-xs outline-none focus:border-marca-400 focus:bg-white focus:ring-1 focus:ring-marca-100 transition-all"
                 />
               </div>
 
@@ -259,7 +259,7 @@ export default function TagsPanel() {
                             className={`inline-flex items-center gap-1 rounded-md px-2 py-1 ${
                               isBloco
                                 ? 'bg-amber-100/70 text-amber-900 border border-amber-200'
-                                : 'bg-indigo-50 text-indigo-700 border border-indigo-100'
+                                : 'bg-marca-50 text-marca-700 border border-marca-100'
                             }`}
                           >
                             {`{${t.raw}}`}
@@ -308,9 +308,9 @@ export default function TagsPanel() {
       )}
 
       {/* Guia Rápido de Customização */}
-      <div className="rounded-2xl border border-indigo-100 bg-gradient-to-r from-indigo-50/50 to-violet-50/50 p-6">
+      <div className="rounded-2xl border border-marca-100 bg-gradient-to-r from-marca-50/50 to-violet-50/50 p-6">
         <div className="flex items-start gap-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-marca-600 text-white shadow-sm">
             <BookOpen size={20} />
           </div>
           <div className="space-y-2">
@@ -320,7 +320,7 @@ export default function TagsPanel() {
             </p>
             <ol className="list-decimal pl-5 text-xs text-slate-600 space-y-1">
               <li>
-                Abra o arquivo <code className="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono text-indigo-600">.docx</code> do equipamento e digite a tag entre chaves, por exemplo: <code className="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono text-indigo-600">{'{nova_tag}'}</code>.
+                Abra o arquivo <code className="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono text-marca-600">.docx</code> do equipamento e digite a tag entre chaves, por exemplo: <code className="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono text-marca-600">{'{nova_tag}'}</code>.
               </li>
               <li>
                 Para blocos de repetição de tabelas ou listas, utilize a tag de abertura <code className="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono text-amber-700">{'{#estudos}'}</code> e feche com <code className="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono text-amber-700">{'{/estudos}'}</code> em parágrafos separados.

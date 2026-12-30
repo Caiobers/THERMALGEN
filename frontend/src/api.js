@@ -96,6 +96,7 @@ export const buscarPacote = (id) => pedir(`/api/pacotes/${id}`);
 export const ajustarPacote = (id, corpo) => pedir(`/api/pacotes/${id}/ajustes`, json(corpo));
 export const gerarPacote = (id, rascunho = false) => pedir(`/api/pacotes/${id}/gerar`, json({ rascunho }));
 export const urlItemPacote = (id, item) => `/api/pacotes/${id}/itens/${item}`;
+export const textoDoItem = (id, item) => pedir(`/api/pacotes/${id}/itens/${item}/texto`);
 
 // ── Histórico ────────────────────────────────────────────────────────────────
 const CHAVE_ANTIGA = 'thermalgen_historico';

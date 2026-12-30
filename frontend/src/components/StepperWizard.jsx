@@ -42,7 +42,7 @@ function DropzoneWizard({ titulo, descricao, extensao, icone: Icone, multiplo = 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
       <div className="flex items-center gap-3">
-        <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${arquivos.length ? 'bg-emerald-50 text-emerald-600' : 'bg-indigo-50 text-indigo-600'}`}>
+        <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${arquivos.length ? 'bg-emerald-50 text-emerald-600' : 'bg-marca-50 text-marca-600'}`}>
           {arquivos.length ? <CheckCircle2 size={20} /> : <Icone size={20} />}
         </div>
         <div>
@@ -60,12 +60,12 @@ function DropzoneWizard({ titulo, descricao, extensao, icone: Icone, multiplo = 
         onDragLeave={() => setArrastando(false)}
         onDrop={e => { e.preventDefault(); setArrastando(false); if (e.dataTransfer.files.length) adicionar(e.dataTransfer.files); }}
         className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed py-8 text-center transition-all duration-200 ${
-          arrastando ? 'border-indigo-400 bg-indigo-50' : 'border-slate-200 bg-slate-50 hover:border-indigo-300 hover:bg-indigo-50/40'
+          arrastando ? 'border-marca-400 bg-marca-50' : 'border-slate-200 bg-slate-50 hover:border-marca-300 hover:bg-marca-50/40'
         }`}
       >
         <UploadCloud size={24} className="text-slate-400" />
         <p className="text-sm text-slate-600">
-          <span className="font-semibold text-indigo-600">Clique para escolher</span> ou arraste aqui
+          <span className="font-semibold text-marca-600">Clique para escolher</span> ou arraste aqui
         </p>
         <p className="text-xs text-slate-400">{extensao.toUpperCase()}{multiplo ? ` · até ${max} arquivos` : ''}</p>
         <input ref={inputRef} type="file" accept={extensao} multiple={multiplo} className="hidden"
@@ -204,9 +204,9 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
   return (
     <div className="space-y-5">
       {editando && (
-        <div className="flex items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3">
-          <Pencil size={15} className="text-indigo-600 shrink-0" />
-          <p className="text-sm font-medium text-indigo-800">Modo edição ativo — altere qualquer valor antes de gerar</p>
+        <div className="flex items-center gap-3 rounded-xl border border-marca-200 bg-marca-50 px-4 py-3">
+          <Pencil size={15} className="text-marca-600 shrink-0" />
+          <p className="text-sm font-medium text-marca-800">Modo edição ativo — altere qualquer valor antes de gerar</p>
         </div>
       )}
       {/* Card de Validação Final: "Todos os valores OK" ou "X pontos pendentes" */}
@@ -335,11 +335,11 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
               <tbody className="divide-y divide-slate-50">
                 {simples.map(([tag, valor]) => (
                   <tr key={tag} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="w-1/3 px-4 py-2.5 font-mono text-xs text-indigo-500">{`{${tag}}`}</td>
+                    <td className="w-1/3 px-4 py-2.5 font-mono text-xs text-marca-500">{`{${tag}}`}</td>
                     <td className="px-4 py-2">
                       {editando ? (
                         <input value={valor||''} onChange={e => upSimples(tag, e.target.value)}
-                          className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-indigo-400 focus:ring-1 focus:ring-indigo-200 outline-none" />
+                          className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-marca-400 focus:ring-1 focus:ring-marca-200 outline-none" />
                       ) : (
                         valor === '' ? <span className="text-slate-300 italic">em branco</span> : String(valor)
                       )}
@@ -376,7 +376,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                             <input
                               value={p.programa_nome || ''}
                               onChange={ev => upProg(i, 'programa_nome', ev.target.value)}
-                              className="w-full min-w-[140px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400"
+                              className="w-full min-w-[140px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-marca-400"
                             />
                           ) : (
                             <span className="font-semibold text-slate-700">{p.programa_nome || '-'}</span>
@@ -387,7 +387,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                             <input
                               value={p.programa_temperatura || ''}
                               onChange={ev => upProg(i, 'programa_temperatura', ev.target.value)}
-                              className="w-full min-w-[90px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400"
+                              className="w-full min-w-[90px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-marca-400"
                             />
                           ) : (
                             p.programa_temperatura || '-'
@@ -398,7 +398,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                             <input
                               value={p.programa_tempo_exposicao || ''}
                               onChange={ev => upProg(i, 'programa_tempo_exposicao', ev.target.value)}
-                              className="w-full min-w-[120px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400"
+                              className="w-full min-w-[120px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-marca-400"
                             />
                           ) : (
                             p.programa_tempo_exposicao || '-'
@@ -409,7 +409,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                             <input
                               value={p.programa_tempo_secagem || ''}
                               onChange={ev => upProg(i, 'programa_tempo_secagem', ev.target.value)}
-                              className="w-full min-w-[120px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400"
+                              className="w-full min-w-[120px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-marca-400"
                             />
                           ) : (
                             p.programa_tempo_secagem || '-'
@@ -428,7 +428,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
               <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-3">
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Estatísticas dos Estudos ({estudos.length})</h4>
-                <a href={`/api/jobs/${jobId}/bruto`} className="flex items-center gap-1 text-xs text-indigo-600 hover:underline">
+                <a href={`/api/jobs/${jobId}/bruto`} className="flex items-center gap-1 text-xs text-marca-600 hover:underline">
                   <Download size={11} /> JSON Bruto
                 </a>
               </div>
@@ -444,7 +444,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                           <td key={k} className="px-4 py-2">
                             {editando ? (
                               <input value={e[k]||''} onChange={ev => upEstudo(i,k,ev.target.value)}
-                                className="w-full min-w-[70px] rounded-lg border border-slate-200 px-2 py-1 text-xs focus:border-indigo-400 outline-none" />
+                                className="w-full min-w-[70px] rounded-lg border border-slate-200 px-2 py-1 text-xs focus:border-marca-400 outline-none" />
                             ) : (
                               e[k]||<span className="text-slate-300">—</span>
                             )}
@@ -485,7 +485,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                         <td className="px-4 py-2">
                           {editando ? (
                             <input value={e24.tipo || ''} onChange={ev => up24h(i, 'tipo', ev.target.value)}
-                              className="w-full min-w-[90px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400" />
+                              className="w-full min-w-[90px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-marca-400" />
                           ) : (
                             <span className="font-medium text-slate-700 capitalize">{e24.tipo || 'Carga'}</span>
                           )}
@@ -493,7 +493,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                         <td className="px-4 py-2">
                           {editando ? (
                             <input value={e24.setpoint || ''} onChange={ev => up24h(i, 'setpoint', ev.target.value)}
-                              className="w-full min-w-[70px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400" />
+                              className="w-full min-w-[70px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-marca-400" />
                           ) : (
                             e24.setpoint || '—'
                           )}
@@ -501,7 +501,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                         <td className="px-4 py-2">
                           {editando ? (
                             <input value={e24.inicio || ''} onChange={ev => up24h(i, 'inicio', ev.target.value)}
-                              className="w-full min-w-[140px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400" />
+                              className="w-full min-w-[140px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-marca-400" />
                           ) : (
                             e24.inicio || '—'
                           )}
@@ -509,7 +509,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                         <td className="px-4 py-2">
                           {editando ? (
                             <input value={e24.fim || ''} onChange={ev => up24h(i, 'fim', ev.target.value)}
-                              className="w-full min-w-[140px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400" />
+                              className="w-full min-w-[140px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-marca-400" />
                           ) : (
                             e24.fim || '—'
                           )}
@@ -517,7 +517,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                         <td className="px-4 py-2">
                           {editando ? (
                             <input value={e24.t_min || ''} onChange={ev => up24h(i, 't_min', ev.target.value)}
-                              className="w-full min-w-[70px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400" />
+                              className="w-full min-w-[70px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-marca-400" />
                           ) : (
                             e24.t_min || '—'
                           )}
@@ -525,7 +525,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                         <td className="px-4 py-2">
                           {editando ? (
                             <input value={e24.t_max || ''} onChange={ev => up24h(i, 't_max', ev.target.value)}
-                              className="w-full min-w-[70px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400" />
+                              className="w-full min-w-[70px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-marca-400" />
                           ) : (
                             e24.t_max || '—'
                           )}
@@ -533,7 +533,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                         <td className="px-4 py-2">
                           {editando ? (
                             <input value={e24.t_media || ''} onChange={ev => up24h(i, 't_media', ev.target.value)}
-                              className="w-full min-w-[70px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-400" />
+                              className="w-full min-w-[70px] rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-marca-400" />
                           ) : (
                             e24.t_media || '—'
                           )}
@@ -576,7 +576,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                       <input
                         value={dados[k] || ''}
                         onChange={e => upSimples(k, e.target.value)}
-                        className="mt-1 w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs outline-none focus:border-indigo-400"
+                        className="mt-1 w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs outline-none focus:border-marca-400"
                       />
                     ) : (
                       <span className="text-xs font-semibold text-slate-700">{dados[k] || '—'}</span>
@@ -606,7 +606,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                         <td className="px-3 py-2">
                           {editando ? (
                             <input value={dados[minK] || ''} onChange={e => upSimples(minK, e.target.value)}
-                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-indigo-400" />
+                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-marca-400" />
                           ) : (
                             dados[minK] || '—'
                           )}
@@ -614,7 +614,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                         <td className="px-3 py-2">
                           {editando ? (
                             <input value={dados[maxK] || ''} onChange={e => upSimples(maxK, e.target.value)}
-                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-indigo-400" />
+                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-marca-400" />
                           ) : (
                             dados[maxK] || '—'
                           )}
@@ -622,7 +622,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                         <td className="px-3 py-2">
                           {editando ? (
                             <input value={dados[medK] || ''} onChange={e => upSimples(medK, e.target.value)}
-                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-indigo-400" />
+                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-marca-400" />
                           ) : (
                             dados[medK] || '—'
                           )}
@@ -671,7 +671,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                       <input
                         value={dados[k] || ''}
                         onChange={e => upSimples(k, e.target.value)}
-                        className="mt-1 w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs outline-none focus:border-indigo-400"
+                        className="mt-1 w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs outline-none focus:border-marca-400"
                       />
                     ) : (
                       <span className="text-xs font-semibold text-slate-700">{dados[k] || '—'}</span>
@@ -701,7 +701,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                         <td className="px-3 py-2">
                           {editando ? (
                             <input value={dados[minK] || ''} onChange={e => upSimples(minK, e.target.value)}
-                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-indigo-400" />
+                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-marca-400" />
                           ) : (
                             dados[minK] || '—'
                           )}
@@ -709,7 +709,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                         <td className="px-3 py-2">
                           {editando ? (
                             <input value={dados[maxK] || ''} onChange={e => upSimples(maxK, e.target.value)}
-                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-indigo-400" />
+                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-marca-400" />
                           ) : (
                             dados[maxK] || '—'
                           )}
@@ -717,7 +717,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                         <td className="px-3 py-2">
                           {editando ? (
                             <input value={dados[medK] || ''} onChange={e => upSimples(medK, e.target.value)}
-                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-indigo-400" />
+                              className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs outline-none focus:border-marca-400" />
                           ) : (
                             dados[medK] || '—'
                           )}
@@ -735,7 +735,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
               <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-3">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600">
+                  <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-marca-100 text-marca-600">
                     <ImageIcon size={14} />
                   </div>
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
@@ -752,7 +752,7 @@ function PreviewPanel({ jobId, equipamentoId, dados, avisos, editando, onChangeD
                 </p>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
                   {imagens.map((img, i) => (
-                    <div key={i} className="group relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2.5 transition hover:shadow-md hover:border-indigo-200">
+                    <div key={i} className="group relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2.5 transition hover:shadow-md hover:border-marca-200">
                       <div className="relative flex h-40 w-full items-center justify-center overflow-hidden rounded-lg bg-white border border-slate-100">
                         <img
                           src={img.url}
@@ -899,7 +899,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
             <a
               href={download}
               download={`${resultado?.dados?.numero_relatorio || 'Relatorio'} - ${equipamento?.nome ? equipamento.nome.split('/')[0].trim() : 'Equipamento'}.docx`}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 transition-all shrink-0 whitespace-nowrap active:scale-95"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-marca-600 px-4 text-xs font-semibold text-white shadow-sm hover:bg-marca-700 transition-all shrink-0 whitespace-nowrap active:scale-95"
             >
               <Download size={15} /> Baixar Relatório (.docx)
             </a>
@@ -922,7 +922,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
           {/* Barra de cabeçalho do visualizador */}
           <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3 text-xs">
             <div className="flex items-center gap-2 font-medium text-slate-700">
-              <FileText size={15} className="text-indigo-600" />
+              <FileText size={15} className="text-marca-600" />
               <span>Prévia do Relatório Oficial (PDF)</span>
               {resultado?.dados?.numero_relatorio && (
                 <span className="rounded-md bg-slate-200/70 px-2 py-0.5 text-[11px] font-mono text-slate-600">
@@ -935,7 +935,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
                 href={pdfUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center gap-1.5 font-medium text-indigo-600 hover:text-indigo-800 transition-colors"
+                className="flex items-center gap-1.5 font-medium text-marca-600 hover:text-marca-800 transition-colors"
               >
                 <Eye size={13} /> Abrir em tela cheia
               </a>
@@ -952,7 +952,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
               />
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-2 text-slate-400">
-                <Loader2 size={24} className="animate-spin text-indigo-600" />
+                <Loader2 size={24} className="animate-spin text-marca-600" />
                 <span className="text-xs">Carregando visualizador de PDF...</span>
               </div>
             )}
@@ -986,11 +986,11 @@ export default function StepperWizard({ equipamento, onVoltar }) {
         <div className="mb-4">
           <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-500">
             <span className="font-semibold text-slate-700">Progresso da validação</span>
-            <span className="tabular-nums font-mono text-indigo-600 font-bold">{progresso}%</span>
+            <span className="tabular-nums font-mono text-marca-600 font-bold">{progresso}%</span>
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-indigo-600 to-violet-600 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-xs"
+              className="h-full rounded-full bg-gradient-to-r from-marca-500 via-marca-600 to-violet-600 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-xs"
               style={{ width: `${progresso}%` }}
             />
           </div>
@@ -1005,7 +1005,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
                 onClick={() => { if (i < etapa) setEtapa(i); }}
                 className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                   i === etapa
-                    ? 'bg-white text-indigo-900 shadow-md shadow-indigo-100/50 ring-2 ring-indigo-500/20 scale-[1.02]'
+                    ? 'bg-white text-marca-900 shadow-md shadow-marca-100/50 ring-2 ring-marca-500/20 scale-[1.02]'
                     : i < etapa
                     ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/60 hover:bg-emerald-100/70 cursor-pointer active:scale-95'
                     : 'text-slate-400 hover:text-slate-600 cursor-default'
@@ -1013,7 +1013,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
               >
                 <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold transition-all duration-200 ${
                   i === etapa
-                    ? 'bg-indigo-600 text-white shadow-xs'
+                    ? 'bg-marca-600 text-white shadow-xs'
                     : i < etapa
                     ? 'bg-emerald-500 text-white'
                     : 'bg-slate-200 text-slate-500'
@@ -1049,9 +1049,9 @@ export default function StepperWizard({ equipamento, onVoltar }) {
             <DropzoneWizard titulo="Ficha de Ensaio (Excel)" descricao="Dados do cliente, programas e equipamento" extensao=".xlsx" icone={FileSpreadsheet} arquivos={ficha} onChange={setFicha} />
             
             {ficha.length > 0 && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-indigo-100 bg-gradient-to-r from-indigo-50/80 via-white to-indigo-50/40 p-4 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-marca-100 bg-gradient-to-r from-marca-50/80 via-white to-marca-50/40 p-4 shadow-sm">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-marca-600 text-white shadow-sm">
                     <CheckCircle2 size={18} />
                   </div>
                   <div>
@@ -1066,7 +1066,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
                 <button
                   type="button"
                   onClick={() => setEtapa(1)}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 transition-all shrink-0 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-marca-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-marca-700 transition-all shrink-0 active:scale-[0.98]"
                 >
                   <span>Próxima etapa: Estudos</span>
                   <ChevronRight size={16} />
@@ -1116,7 +1116,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
                 <button
                   type="button"
                   onClick={() => setEtapa(2)}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 transition-all shrink-0 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-marca-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-marca-700 transition-all shrink-0 active:scale-[0.98]"
                 >
                   <span>Próxima etapa: Anexo A</span>
                   <ChevronRight size={16} />
@@ -1154,7 +1154,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
                 <button
                   type="button"
                   onClick={() => setEtapa(3)}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 transition-all shrink-0 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-marca-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-marca-700 transition-all shrink-0 active:scale-[0.98]"
                 >
                   <span>Próxima etapa</span>
                   <ChevronRight size={16} />
@@ -1177,7 +1177,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
                   <label key={tag} className="block">
                     <span className="mb-1.5 block text-sm font-medium text-slate-700">{rotulo}</span>
                     <input value={manuais[tag]||''} onChange={e => setManuais({...manuais,[tag]:e.target.value})}
-                      className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition-all" />
+                      className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-marca-400 focus:ring-2 focus:ring-marca-100 transition-all" />
                   </label>
                 ))}
               </div>
@@ -1211,7 +1211,7 @@ export default function StepperWizard({ equipamento, onVoltar }) {
           {etapa === 4 && resultado && (
             editando ? (
               <button onClick={() => setEditando(false)}
-                className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-5 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors">
+                className="flex items-center gap-2 rounded-xl border border-marca-200 bg-marca-50 px-5 py-2.5 text-sm font-semibold text-marca-700 hover:bg-marca-100 transition-colors">
                 <Check size={15} /> Concluir edição
               </button>
             ) : (
@@ -1225,17 +1225,17 @@ export default function StepperWizard({ equipamento, onVoltar }) {
           {/* Avançar / Processar / Gerar */}
           {etapa < 3 ? (
             <button onClick={() => setEtapa(e => e + 1)}
-              className="flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition-colors">
+              className="flex items-center gap-2 rounded-xl bg-marca-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-marca-700 transition-colors">
               Próxima etapa <ChevronRight size={16} />
             </button>
           ) : etapa === 3 ? (
             <button onClick={processarEIrParaPreview} disabled={!!carregando}
-              className="flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60 transition-all">
+              className="flex items-center gap-2 rounded-xl bg-marca-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-marca-700 disabled:opacity-60 transition-all">
               {carregando ? <><Loader2 size={16} className="animate-spin" /> {carregando}</> : <>Processar arquivos <ChevronRight size={16} /></>}
             </button>
           ) : (
             <button onClick={gerar} disabled={!!carregando}
-              className="flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60 transition-all">
+              className="flex items-center gap-2 rounded-xl bg-marca-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-marca-700 disabled:opacity-60 transition-all">
               {carregando ? <><Loader2 size={16} className="animate-spin" /> Gerando relatório para a Lulu...</> : <>{editando ? 'Salvar e Gerar' : 'Gerar relatório'} <Download size={16} /></>}
             </button>
           )}
@@ -1248,9 +1248,9 @@ export default function StepperWizard({ equipamento, onVoltar }) {
           <div className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-100 bg-white p-8 text-center shadow-2xl">
             {/* Ícone brilhante */}
             <div className="relative mx-auto mb-6 flex h-20 w-20 items-center justify-center">
-              <div className="absolute inset-0 animate-ping rounded-full bg-indigo-400 opacity-20"></div>
-              <div className="absolute inset-0 animate-pulse rounded-full bg-gradient-to-tr from-indigo-500 to-violet-500 opacity-25"></div>
-              <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-200">
+              <div className="absolute inset-0 animate-ping rounded-full bg-marca-400 opacity-20"></div>
+              <div className="absolute inset-0 animate-pulse rounded-full bg-gradient-to-tr from-marca-500 to-violet-500 opacity-25"></div>
+              <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-marca-600 to-violet-600 text-white shadow-lg shadow-marca-200">
                 <Sparkles className="animate-spin text-amber-300" size={28} style={{ animationDuration: '4s' }} />
               </div>
             </div>
@@ -1265,10 +1265,10 @@ export default function StepperWizard({ equipamento, onVoltar }) {
             {/* Barra animada de progresso */}
             <div className="mt-6">
               <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                <div className="absolute top-0 bottom-0 left-0 w-1/2 rounded-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 animate-progress-shimmer"></div>
+                <div className="absolute top-0 bottom-0 left-0 w-1/2 rounded-full bg-gradient-to-r from-marca-500 via-purple-500 to-pink-500 animate-progress-shimmer"></div>
               </div>
               <div className="mt-3 flex items-center justify-between text-[11px] text-slate-400 font-medium">
-                <span className="flex items-center gap-1.5 text-indigo-600">
+                <span className="flex items-center gap-1.5 text-marca-600">
                   <Loader2 size={12} className="animate-spin" /> Processando relatório Word
                 </span>
                 <span>Quase pronto...</span>

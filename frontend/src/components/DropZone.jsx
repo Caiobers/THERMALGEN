@@ -49,7 +49,7 @@ export default function DropZone({
         <div className="flex items-start gap-3">
           <div
             className={`grid size-10 shrink-0 place-items-center rounded-xl ${
-              temArquivos ? 'bg-emerald-50 text-emerald-600' : 'bg-indigo-50 text-indigo-600'
+              temArquivos ? 'bg-emerald-50 text-emerald-600' : 'bg-marca-50 text-marca-600'
             }`}
           >
             {temArquivos ? <CheckCircle2 size={20} /> : <Icone size={20} />}
@@ -85,13 +85,13 @@ export default function DropZone({
         }}
         className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 py-6 text-center transition ${
           arrastando
-            ? 'border-indigo-500 bg-indigo-50'
-            : 'border-slate-200 bg-slate-50 hover:border-indigo-300 hover:bg-indigo-50/40'
+            ? 'border-marca-500 bg-marca-50'
+            : 'border-slate-200 bg-slate-50 hover:border-marca-300 hover:bg-marca-50/40'
         }`}
       >
         <UploadCloud size={22} className="text-slate-400" />
         <p className="text-sm text-slate-600">
-          <span className="font-medium text-indigo-600">Clique para escolher</span> ou arraste arquivos aqui
+          <span className="font-medium text-marca-600">Clique para escolher</span> ou arraste arquivos aqui
         </p>
         <p className="text-xs text-slate-400">
           {extensao.toUpperCase()}

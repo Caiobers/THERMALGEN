@@ -172,7 +172,7 @@ export default function InspecaoEstudos({ arquivosEstudos = [], equipamentoId })
                 {/* Letalidade */}
                 <td className="px-4 py-3.5 text-center">
                   {est.f0 !== null && est.f0 !== undefined ? (
-                    <span className="inline-flex items-center gap-1 font-mono font-bold text-indigo-700 bg-indigo-50 border border-indigo-200/60 px-2.5 py-1 rounded-lg text-xs shadow-2xs">
+                    <span className="inline-flex items-center gap-1 font-mono font-bold text-marca-700 bg-marca-50 border border-marca-200/60 px-2.5 py-1 rounded-lg text-xs shadow-2xs">
                       {est.f0} min
                     </span>
                   ) : (
